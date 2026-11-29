@@ -15,6 +15,7 @@ Usage: bash ops.sh [--inventory FILE] COMMAND [ARGUMENTS]
   uninstall [--plan|--apply] [--keep-data|--purge-data] [--confirm TOKEN]
   package
   sources [auto|official|ustc|tuna|clear|--show]
+  ssh-wan COMMAND [OPTIONS] (isolated experimental boundary; see ssh-wan --help)
 
 Inventory defaults to .local/inventory.yml. Windows: run through WSL.
 preflight/plan read the site; secrets prepares local credentials, never resets them.
@@ -42,6 +43,7 @@ CLEANUP_LEVEL=purge-data
 CONFIRMATION=DELETE-ONE-POSTGRES-HA
 case "$COMMAND" in
   help|-h|--help) usage; exit 0 ;;
+  ssh-wan) exec bash "$ROOT/scripts/ssh-wan.sh" "$@" ;;
   sources) exec bash "$ROOT/scripts/download-sources.sh" "$@" ;;
   uninstall) exec bash "$ROOT/uninstall.sh" --inventory "$INVENTORY" "$@" ;;
   configure)

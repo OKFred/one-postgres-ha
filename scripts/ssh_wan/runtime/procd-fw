@@ -1,0 +1,30 @@
+#!/bin/sh /etc/rc.common
+START=95
+STOP=05
+USE_PROCD=1
+# INSTALL_ROOT is substituted by the trusted renderer.
+ROOT='@INSTALL_ROOT@'
+start_service() {
+  if ! "$ROOT/gateway-firewall.sh" --apply || ! "$ROOT/gateway-firewall.sh" --check; then
+    rm -f -- "$ROOT/.boundary-active"
+    [ ! -x /etc/init.d/@SERVICE@-ssh ] || /etc/init.d/@SERVICE@-ssh stop
+    return 1
+  fi
+  touch "$ROOT/.boundary-active"
+  chmod 644 "$ROOT/.boundary-active"
+  procd_open_instance boundary
+  procd_set_param command /bin/sh "$ROOT/endpoint-refresh.sh"
+  procd_set_param respawn 3600 5 0
+  procd_set_param stdout 1
+  procd_set_param stderr 1
+  procd_close_instance
+}
+stop_service() {
+  rm -f -- "$ROOT/.boundary-active"
+  # This root-validated configuration is generated at deployment time.
+  # shellcheck source=/dev/null
+  . "$ROOT/gateway.vars"
+  /etc/init.d/"$SERVICE-ssh" stop || return 1
+  "$ROOT/gateway-firewall.sh" --remove
+}
+service_triggers() { procd_add_reload_trigger firewall; }

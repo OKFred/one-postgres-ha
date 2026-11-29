@@ -20,6 +20,11 @@ etcd 使用双向 TLS；PostgreSQL 和 Patroni 管理 API 当前未启用 TLS，
 当前模板需要可信、隔离的内网，跨不可信网络须另行建立加密通道或配置 TLS。
 初始部署与常态健康检查不能替代整机故障、VIP 切换和备份恢复验收。
 
+跨站点 SSH-WAN 有独立的[实验配置与隔离入口](docs/ssh-wan.md)：
+两端家庭网关主动连接，PG／etcd 使用专用 bridge，并在家庭侧限制隧道和数据库进程的出站访问。
+它不读取 LAN inventory、不接管现有部署，也不修改网页 sshtunnel；目前仅用于空集群隔离验收。
+混合架构、真实 OpenWrt 恢复和硬件 watchdog 须分别通过验收后才能接业务。
+
 ## 服务
 
 - PostgreSQL 17.11＋Patroni 4.1.5，严格同步一个备库。

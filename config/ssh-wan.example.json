@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "cluster_name": "wan-example",
+  "instance_id": "0123456789abcdef",
+  "experimental": false,
+  "trust_cloud_database": false,
+  "tunnel_uid": 65320,
+  "postgres_memory_mb": 768,
+  "etcd_memory_mb": 128,
+  "shared_buffers_mb": 128,
+  "max_connections": 50,
+  "nodes": [
+    {"name": "local", "zone": "home", "architecture": "arm64", "host_ip": "192.0.2.11", "gateway_ip": "192.0.2.1", "bridge_subnet": "172.29.61.0/24"},
+    {"name": "cloud", "zone": "cloud", "architecture": "amd64", "host_ip": "198.51.100.20", "bridge_subnet": "172.29.62.0/24"},
+    {"name": "remote", "zone": "home", "architecture": "arm64", "host_ip": "203.0.113.11", "gateway_ip": "203.0.113.1", "bridge_subnet": "172.29.63.0/24"}
+  ],
+  "ssh": {
+    "cloud": {"host": "cloud.example.test", "port": 22, "endpoint_ips": ["198.51.100.20"], "known_hosts_file": "known_hosts"},
+    "remote": {"host": "remote.example.test", "port": 2222, "endpoint_ips": ["203.0.113.20"], "known_hosts_file": "known_hosts"}
+  }
+}
