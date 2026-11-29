@@ -14,6 +14,8 @@ all:
     # source builds on each node; prebuilt pulls an immutable registry image.
     postgres_image_mode: source
     postgres_ha_image: ''
+    # Optional mirror of the pinned etcd and haproxy images, e.g. registry.example.com/team
+    core_image_namespace: ''
     vip_address: 192.0.2.20
     vip_prefix: 24
     vip_router_id: 51

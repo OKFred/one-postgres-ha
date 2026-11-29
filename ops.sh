@@ -119,6 +119,11 @@ case "$COMMAND" in
     ;;
   *) die "Unknown command: $COMMAND" ;;
 esac
+pinned_tools_image() {
+  local registry=${1%%/*}
+  [[ ( $registry == *.* || $registry == *:* || $registry == localhost ) &&
+     $1 =~ ^[a-z0-9][a-z0-9.:_-]*/[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[a-f0-9]{64}$ ]]
+}
 # Parse the wizard's private settings as data, never execute a shell config file.
 [[ ! -L "$ROOT/.local" ]] || die 'Private directory must not be a symlink'
 CONTROLLER_ENV="$ROOT/.local/controller.env"
@@ -135,12 +140,8 @@ if [[ -e "$CONTROLLER_ENV" || -L "$CONTROLLER_ENV" ]]; then
     CONTROLLER_SEEN[$key]=1
     case "$key" in
       HA_TOOLS_IMAGE)
-        [[ "$value" =~ ^[a-z0-9][a-z0-9_.-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?$ ||
-           "$value" =~ ^[a-z0-9][a-z0-9.:_-]*/[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[a-f0-9]{64}$ ]] || die 'Invalid saved tools image'
-        if [[ "$value" == */* ]]; then
-          registry=${value%%/*}
-          [[ "$registry" == *.* || "$registry" == *:* || "$registry" == localhost ]] || die 'Saved tools image requires a registry hostname'
-        fi
+        [[ "$value" =~ ^[a-z0-9][a-z0-9_.-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?$ ]] ||
+          pinned_tools_image "$value" || die 'Invalid saved tools image'
         HA_TOOLS_IMAGE=${HA_TOOLS_IMAGE:-$value}
         ;;
       HA_SSH_KEY)
@@ -170,6 +171,16 @@ if [[ "$COMMAND" != tools && "$COMMAND" != check && "$COMMAND" != configure ]]; 
 fi
 if [[ "$COMMAND" == install || "$COMMAND" == cleanup ]]; then
   [[ -s "$ROOT/.local/known_hosts" ]] || die 'Missing .local/known_hosts; verify each SSH host fingerprint before installation or cleanup'
+fi
+if [[ $COMMAND == configure && -z ${HA_TOOLS_IMAGE:-} && ! -e $INVENTORY && ! -e $CONTROLLER_ENV &&
+      ! -e $ROOT/.local/known_hosts && ! -e $ROOT/.local/secrets ]] &&
+   ! docker image inspect "$TOOLS_IMAGE" >/dev/null 2>&1; then
+  printf '%s' 'Controller tools image (registry/repository@sha256:digest; Enter to build) -- 控制端工具镜像（回车从源码构建）: ' >&2
+  IFS= read -r bootstrap_image || die 'Configuration cancelled'
+  if [[ -n $bootstrap_image ]]; then
+    pinned_tools_image "$bootstrap_image" || die 'Enter a registry/repository@sha256:digest without credentials or whitespace'
+    TOOLS_IMAGE=$bootstrap_image
+  fi
 fi
 # Resolve download settings before the first tool build. Explicit environment
 # overrides are transient; the sources command and auto detection save a choice.
@@ -229,8 +240,7 @@ TOOLS_REGISTRY="${TOOLS_IMAGE%%/*}"
 TOOLS_PREBUILT=false
 if [[ "$TOOLS_IMAGE" == */* && ( "$TOOLS_REGISTRY" == *.* || "$TOOLS_REGISTRY" == *:* || "$TOOLS_REGISTRY" == localhost ) ]]; then
   TOOLS_PREBUILT=true
-  [[ "$TOOLS_IMAGE" =~ ^[a-z0-9][a-z0-9.:_-]*/[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[a-f0-9]{64}$ ]] \
-    || die 'Registry HA_TOOLS_IMAGE must use a sha256 digest, without credentials or whitespace'
+  pinned_tools_image "$TOOLS_IMAGE" || die 'Registry HA_TOOLS_IMAGE must use a sha256 digest, without credentials or whitespace'
 fi
 if [[ "$COMMAND" == tools ]] || ! docker image inspect "$TOOLS_IMAGE" >/dev/null 2>&1; then
   if [[ "$TOOLS_PREBUILT" == true ]]; then

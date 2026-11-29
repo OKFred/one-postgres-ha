@@ -158,6 +158,7 @@ Keepalived 是宿主机服务，所以完整首次部署需要 ops.sh deploy。
 ```yaml
 postgres_image_mode: prebuilt
 postgres_ha_image: registry.example.com/your-namespace/one-postgres-ha@sha256:<64位digest>
+core_image_namespace: registry.example.com/your-namespace
 ```
 
 控制端也可直接拉取已发布的 Ansible 工具镜像，再执行同一个安装入口：
@@ -171,7 +172,10 @@ bash install.sh
 工具镜像已缓存时直接使用，缺少时拉取。节点的部署和 `add-node` 都会拉取 PostgreSQL 镜像，
 不复制构建目录、不在目标服务器编译。镜像失败时停止部署，不切换到其他版本。
 使用私有仓库时，控制端和各目标节点须提前完成 `docker login`，密码通过 `--password-stdin` 输入；
-项目不分发注册表密码。etcd、HAProxy 继续使用已有固定 digest。
+项目不分发注册表密码。目标服务器无法访问 Docker Hub 或 Quay 时，在发布机将 etcd、HAProxy 同步到上述命名空间。
+首次配置时，如果控制机还没有工具镜像，可在构建前输入国内工具镜像的完整摘要，也可预设 `HA_TOOLS_IMAGE`。
+选择预构建 PG 后，可手填 etcd／HAProxy 的仓库前缀，或输入 `auto` 从各核心节点检测国内仓库。
+只有你同意才会探测上游。四个仓库的准备步骤见[国内镜像部署](docs/images.md)。
 
 在发布机器登录 Registry 后，使用下面的脚本发布两个自建镜像：
 

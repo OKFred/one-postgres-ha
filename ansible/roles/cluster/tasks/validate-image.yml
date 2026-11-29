@@ -10,6 +10,15 @@
     that: download_source in ['official', 'ustc', 'tuna']
     fail_msg: download_source must be a resolved official, ustc or tuna profile; auto selection runs on the controller.
 
+- name: Validate the registry namespace for pinned etcd and HAProxy mirrors
+  ansible.builtin.assert:
+    that:
+      - core_image_namespace is string
+      - core_image_namespace == '' or core_image_namespace is match(namespace_pattern)
+    fail_msg: core_image_namespace must be empty or a registry hostname and repository namespace, without credentials, scheme or tag.
+  vars:
+    namespace_pattern: '^(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|localhost)(?::[0-9]+)?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+\Z'
+
 - name: Require an immutable registry image in prebuilt mode
   ansible.builtin.assert:
     that:

@@ -161,7 +161,35 @@ prompt 'PostgreSQL image (empty builds from pinned source; otherwise registry@sh
 postgres=$ANSWER
 prompt 'Tools image (project local tag or registry@sha256:digest)' "${HA_CONFIGURE_TOOLS_IMAGE:-one-postgres-ha-tools:pg17.11}"
 tools=$ANSWER
-python3 "$HELPER" render "$STAGE" "$mount" "$cidr" "$postgres" "$tools" "$key_host"
+core_image_namespace=''
+if [[ -n $postgres ]]; then
+  while true; do
+    prompt 'etcd / HAProxy: registry/namespace = 手动镜像源, auto = 自动检测, upstream / 留空 = Quay 和 Docker Hub'
+    case "$ANSWER" in
+      ''|upstream) break ;;
+      auto)
+        prompt 'Candidate registry/namespace -- 输入要在核心节点上检测的镜像仓库前缀'
+        candidate=$(python3 "$HELPER" core-namespace "$ANSWER") || continue
+        source "$ROOT/scripts/probe-core-images.sh"
+        if probe_core_images "$candidate"; then
+          core_image_namespace=$candidate
+          break
+        fi
+        prompt 'Mirror check failed. Test Quay and Docker Hub? (yes/no) -- 镜像源检测失败，是否尝试官方上游？' no
+        if [[ ${ANSWER,,} == yes || ${ANSWER,,} == y ]]; then
+          if probe_core_images ''; then break; fi
+          printf 'Upstream check failed -- 官方上游检测失败。\n' >&2
+        fi
+        printf 'Choose a source again -- 请重新选择核心镜像来源。\n' >&2
+        ;;
+      *)
+        core_image_namespace=$(python3 "$HELPER" core-namespace "$ANSWER") || continue
+        break
+        ;;
+    esac
+  done
+fi
+python3 "$HELPER" render "$STAGE" "$mount" "$cidr" "$postgres" "$tools" "$key_host" "$core_image_namespace"
 printf '\nConfiguration summary -- 配置摘要：\n  PostgreSQL nodes -- 节点总数：%s\n' "${#nodes[@]}" >&2
 for index in "${!nodes[@]}"; do
   role='PG replica -- PG 副本'
@@ -170,6 +198,7 @@ for index in "${!nodes[@]}"; do
 done
 printf '  Etcd voters: %s; quorum: %s; tolerated failures: %s\n  Architecture: %s\n  VIP: %s\n  SSD: %s\n  SSH user: %s\n  Clients: %s\n  PostgreSQL image: %s\n  Tools image: %s\n  Backups: disabled\n' \
   "$voters" "$quorum" "$tolerance" "$architecture" "$vip" "$mount" "$user" "$cidr" "${postgres:-build from pinned source}" "$tools" >&2
+printf '  etcd / HAProxy: %s\n' "${core_image_namespace:-Quay / Docker Hub}" >&2
 prompt 'Type SAVE to write new private configuration'
 [[ "$ANSWER" == SAVE ]] || die 'Configuration cancelled; nothing was saved'
 python3 "$HELPER" publish "$ROOT" "$STAGE"

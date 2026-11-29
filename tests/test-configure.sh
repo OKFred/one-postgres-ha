@@ -116,9 +116,19 @@ new_case() {
   cp "$ROOT/scripts/"configure.{sh,py} "$PROJECT/scripts/"
   cp "$ROOT/ops.sh" "$PROJECT/"
   cp "$ROOT/ansible/inventory.example.yml" "$PROJECT/ansible/"
+  # The transport has its own tests. Here record which sources the wizard authorizes.
+  cat >"$PROJECT/scripts/probe-core-images.sh" <<'MOCK'
+probe_core_images() {
+  printf '%s\n' "${1:-upstream}" >>"$FIXTURE_CORE_CALLS"
+  [[ $1 != unavailable.example/team && ( -n $1 || ${FIXTURE_UPSTREAM:-ok} == ok ) ]]
+}
+MOCK
   export FIXTURE_CALLS="$CASE/calls.jsonl"
+  export FIXTURE_CORE_CALLS="$CASE/core-sources"
   : >"$FIXTURE_CALLS"
+  : >"$FIXTURE_CORE_CALLS"
   unset FIXTURE_SCAN_FAIL FIXTURE_SCAN_BAD FIXTURE_SSH_FAIL FIXTURE_PROBE_MODE
+  unset FIXTURE_UPSTREAM
   unset HA_CONFIGURE_KEY_PATH HA_CONFIGURE_KEY_HOST_PATH HA_CONFIGURE_TOOLS_IMAGE
   unset HA_INVENTORY HA_TOOLS_IMAGE HA_SSH_KEY
 }
@@ -149,7 +159,9 @@ write_inputs() {
     printf '%s\n' "$FIXTURE_PASSWORD" "${PASSWORD_CONFIRM:-$FIXTURE_PASSWORD}" >>"$CASE/input"
   fi
   printf '%s\n' "${SSD_PATH:-}" "${RESERVATION:-RESERVED}" "${CLIENT_CIDR:-}" \
-    "${POSTGRES_IMAGE:-}" "${TOOLS_IMAGE:-}" "${SAVE:-SAVE}" >>"$CASE/input"
+    "${POSTGRES_IMAGE:-}" "${TOOLS_IMAGE:-}" >>"$CASE/input"
+  if [[ -n ${POSTGRES_IMAGE:-} ]]; then printf '%s\n' "${CORE_NAMESPACE:-}" >>"$CASE/input"; fi
+  printf '%s\n' "${SAVE:-SAVE}" >>"$CASE/input"
 }
 
 run_wizard() {
@@ -328,17 +340,46 @@ for mode in extra-mixed-architecture extra-unknown-architecture extra-missing-wa
   expect_failure
 done
 
-for rejection in unsafe-path reservation unsafe-client unsigned-image cancelled; do
+pg_image="registry.example.com/team/postgres@sha256:$(printf 'a%.0s' {1..64})"
+for rejection in unsafe-path reservation unsafe-client unsigned-image unsafe-namespace cancelled; do
   new_case
   case "$rejection" in
     unsafe-path) SSD_PATH=/mnt/ssd/../../etc write_inputs ;;
     reservation) RESERVATION=NO write_inputs ;;
     unsafe-client) CLIENT_CIDR=0.0.0.0/0 write_inputs ;;
     unsigned-image) POSTGRES_IMAGE=example.invalid/postgres:latest write_inputs ;;
+    unsafe-namespace) POSTGRES_IMAGE="$pg_image" CORE_NAMESPACE=registry.example.com/../team write_inputs ;;
     cancelled) SAVE=NO write_inputs ;;
   esac
   expect_failure
 done
+
+check_core_selection() {
+  local inputs=$1 namespace=$2 expected_calls=$3 upstream=${4:-ok}
+  new_case
+  export FIXTURE_UPSTREAM=$upstream
+  POSTGRES_IMAGE="$pg_image" CORE_NAMESPACE="$inputs" write_inputs
+  expect_success
+  diff -u <(printf '%s' "$expected_calls") "$FIXTURE_CORE_CALLS"
+  python3 - "$PROJECT/.local/inventory.yml" "$namespace" <<'PY'
+import pathlib, sys, yaml
+variables = yaml.safe_load(pathlib.Path(sys.argv[1]).read_text())['all']['vars']
+assert variables['postgres_image_mode'] == 'prebuilt'
+assert variables.get('core_image_namespace', '') == sys.argv[2]
+PY
+}
+mirror=registry.example.com:5000/team/pg-ha
+check_core_selection '' '' ''
+check_core_selection upstream '' ''
+check_core_selection "$mirror" "$mirror" ''
+check_core_selection $'auto\n'"$mirror" "$mirror" "$mirror"$'\n'
+# Invalid input and an empty candidate never trigger network probes.
+check_core_selection $'auto\n../bad\nauto\n\n'"$mirror" "$mirror" ''
+# Declining the optional upstream check returns to manual selection.
+check_core_selection $'auto\nunavailable.example/team\n\n'"$mirror" "$mirror" $'unavailable.example/team\n'
+check_core_selection $'auto\nunavailable.example/team\nyes' '' $'unavailable.example/team\nupstream\n'
+check_core_selection $'auto\nunavailable.example/team\nyes\nauto\n'"$mirror" "$mirror" \
+  $'unavailable.example/team\nupstream\n'"$mirror"$'\n' fail
 
 new_case
 write_inputs
@@ -364,6 +405,7 @@ assert variables['keepalived_package_version'] == '1:2.3.3-1'
 assert variables['admin_cidrs'] == ['192.0.2.5/32']
 assert variables['client_cidrs'] == ['192.0.2.0/24']
 assert variables['postgres_image_mode'] == 'source'
+assert 'core_image_namespace' not in variables
 assert variables['expected_architecture'] == 'aarch64'
 assert 'Architecture: aarch64' in output.read_text()
 assert variables['backup_target']['enabled'] is False

@@ -78,12 +78,16 @@ source.mkdir(parents=True)
     'ansible_connection':'local',
     'ansible_python_interpreter':'{{ ansible_playbook_python }}'}}}}))
 valid = 'registry.example.com/ha/postgres@sha256:'+'a'*64
+namespaces = {'prebuilt_mirror': 'registry.example.com:5443/team/pg',
+              'bad_mirror': 'registry.example.com/team\nETCD_IMAGE=other'}
 cases = [('source_default','source','',True,'build'),
          ('source_ustc','source','',True,'build'),
          ('source_tuna','source','',True,'build'),
          ('bad_download_source','source','',False,None),
          ('source_tag','source','custom-ha:v1',True,'build'),
          ('prebuilt','prebuilt',valid,True,'pull'),
+         ('prebuilt_mirror','prebuilt',valid,True,'pull'),
+         ('bad_mirror','prebuilt',valid,False,None),
          ('prebuilt_port','prebuilt','localhost:5000/ha/postgres:v1@sha256:'+'b'*64,True,'pull'),
          ('prebuilt_tag','prebuilt','registry.example.com/ha/postgres:latest',False,None),
          ('prebuilt_missing','prebuilt','',False,None),
@@ -98,6 +102,7 @@ for name, mode, image, accepted, action in cases:
     play = [dict(name='Exercise production image preparation',hosts='fixture',gather_facts=False,
         vars=dict(project_root=str(work/'source'),deployment_root=str(directory),
             postgres_image_mode=mode,postgres_ha_image=image,
+            **({'core_image_namespace': namespaces[name]} if name in namespaces else {}),
             download_source={'source_ustc': 'ustc', 'source_tuna': 'tuna',
                              'bad_download_source': 'auto'}.get(name, 'official')),
         tasks=[dict(name='Execute image preparation',**{'ansible.builtin.include_role':dict(
@@ -114,12 +119,19 @@ for name, mode, image, accepted, action in cases:
         project_root=str(root),inventory_hostname='fixture',groups={'core_nodes':['fixture']},
         node_name='fixture',node_ip='192.0.2.11',data_root='/mnt/test/one-postgres-ha')
     variables['lookup'] = lambda plugin, path: pathlib.Path(path).read_text()
+    if name in namespaces:
+        variables['core_image_namespace'] = namespaces[name]
     rendered = template.render(**variables)
     settings = [line for line in rendered.splitlines() if line.startswith('POSTGRES_HA_IMAGE=')]
     assert len(settings)==1, (name,settings)
     expected = image or 'one-postgres-ha:pg17.11-patroni4.1.5'
     assert settings[0]=='POSTGRES_HA_IMAGE='+expected, (name,settings)
     assert rendered.splitlines().count('HA_DOWNLOAD_SOURCE=ustc') == 1
+    pins = (root/'config/versions.env').read_text().splitlines()
+    for key, repo in [('ETCD_IMAGE','etcd'), ('HAPROXY_IMAGE','haproxy')]:
+        pin, = (line for line in pins if line.startswith(key+'='))
+        expected = key+'='+namespaces[name]+'/'+repo+'@'+pin.split('@')[1] if name in namespaces else pin
+        assert [line for line in rendered.splitlines() if line.startswith(key+'=')] == [expected]
 # Both initial and online replica deployments must share the production selector.
 deploy = yaml.safe_load((root/'ansible/deploy.yml').read_text())
 assert any(task.get('ansible.builtin.include_role',{}).get('tasks_from')=='prepare-image'

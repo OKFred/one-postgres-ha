@@ -24,6 +24,7 @@ cp -R ansible config images .ansible-lint .yamllint.yml "$lint_root/"
 )
 bash tests/test-cli.sh
 bash tests/test-configure.sh
+bash tests/test-core-image-probe.sh
 python3 -B tests/test-configure-probe.py
 python3 -B tests/ssh-wan/test-model.py
 python3 -B tests/ssh-wan/test-controller.py
