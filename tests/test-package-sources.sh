@@ -49,9 +49,23 @@ for profile in official ustc tuna; do
 done
 if ha_source_urls '$(touch injected)' >/dev/null 2>&1; then exit 1; fi
 if bash "$ROOT/images/postgres/source-profiles.sh" --pip-url official extra >/dev/null 2>&1; then exit 1; fi
-# The public CLI cannot modify APT when run on an ordinary host.
+# The public CLI rejects invalid container identity and non-root callers.
 if env PG_MAJOR=not-a-container bash "$ROOT/images/postgres/source-profiles.sh" --apply ustc >/dev/null 2>&1; then exit 1; fi
-if env PG_MAJOR=17 bash "$ROOT/images/postgres/source-profiles.sh" --apply ustc >/dev/null 2>&1; then exit 1; fi
+if (
+  # Tools images also contain PostgreSQL: model non-root explicitly, independent of the host.
+  id() { [[ $# == 1 && $1 == -u ]] || return 1; printf '65534\n'; }
+  apt-get() { printf 'unexpected package manager call\n' >"$HA_SOURCE_REJECT_APT_LOG"; return 9; }
+  export -f id apt-get
+  export HA_SOURCE_REJECT_APT_LOG="$WORK/non-root-apt-call"
+  PG_MAJOR=17 bash "$ROOT/images/postgres/source-profiles.sh" --apply ustc
+) >"$WORK/non-root-apply.log" 2>&1; then
+  printf 'Non-root source application was unexpectedly accepted\n' >&2
+  exit 1
+else
+  [[ $? == 2 ]]
+fi
+grep -Fxq 'Source application is restricted to the pinned PostgreSQL container build.' "$WORK/non-root-apply.log"
+[[ ! -e "$WORK/non-root-apt-call" ]]
 
 make_root "$WORK/official"
 before=$(sha256sum "$WORK/official/etc/apt/sources.list.d/debian.sources")

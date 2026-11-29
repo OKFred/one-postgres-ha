@@ -3,12 +3,50 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      ssh_wan:
+        description: Run the disposable SSH-WAN boundary experiment
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  ssh-wan:
+    if: github.event_name == 'workflow_dispatch' && inputs.ssh_wan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install the pinned Compose CLI plugin
+        run: bash scripts/ci/install-compose.sh
+      - name: Run disposable transport and egress isolation acceptance
+        run: sudo --preserve-env=PATH bash tests/ssh-wan/integration.sh --disposable-vm
+      - name: Verify the real SSH receiver installation and removal in containers
+        run: sudo --preserve-env=PATH python3 tests/ssh-wan/test-receiver.py --disposable-vm
+      - name: Copy only result JSON out of the private root workspace
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/ssh-wan-results"
+          if sudo test -d .local/integration; then
+            while IFS= read -r -d '' report; do
+              name="$(basename "$(dirname "$report")")-$(basename "$report")"
+              sudo install -m 0644 "$report" "$RUNNER_TEMP/ssh-wan-results/$name"
+            done < <(sudo find .local/integration -mindepth 2 -maxdepth 2 -type f \
+              \( -name result.json -o -name checks.json \) -print0)
+          fi
+      - name: Upload results without keys or database copies
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ssh-wan-amd64-results
+          path: ${{ runner.temp }}/ssh-wan-results/*.json
+          if-no-files-found: warn
+          retention-days: 14
   check:
     strategy:
       fail-fast: false

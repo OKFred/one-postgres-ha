@@ -25,6 +25,13 @@ cp -R ansible config images .ansible-lint .yamllint.yml "$lint_root/"
 bash tests/test-cli.sh
 bash tests/test-configure.sh
 python3 -B tests/test-configure-probe.py
+python3 -B tests/ssh-wan/test-model.py
+python3 -B tests/ssh-wan/test-controller.py
+python3 -B tests/ssh-wan/test-lifecycle.py
+python3 -B tests/ssh-wan/test-lab-driver.py
+python3 -B tests/ssh-wan/test-receiver-unit.py
+python3 -B tests/test-ssh-wan-render.py
+python3 -B tests/test-security-runtime.py
 bash tests/test-architecture-preflight.sh
 bash tests/test-topology.sh
 bash tests/test-controller-settings.sh
