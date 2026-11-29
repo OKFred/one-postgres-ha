@@ -70,6 +70,7 @@ HA_DOWNLOAD_SOURCE=tuna bash ops.sh configure
 | 客户端网段 | 默认使用检测出的节点子网，可改为允许访问数据库入口的 CIDR |
 | PostgreSQL 镜像 | 留空在节点构建；预构建镜像须填写完整 `@sha256:` 摘要 |
 | 控制端工具镜像 | 使用默认值，或填写预构建工具镜像的完整摘要 |
+| etcd 和 HAProxy 来源 | 选择预构建 PG 后可直接填写仓库前缀（如 `registry.example.com/team`）、输入 `auto` 自动检测，或输入 `upstream`／留空选用 Quay 和 Docker Hub |
 | 保存 | 检查配置摘要后输入 `SAVE` |
 
 密码不会显示，也不会出现在配置摘要中。SSH 主机指纹来自网络采集，仍需独立核对。
@@ -159,7 +160,10 @@ registry.example.com/your-namespace/one-postgres-ha@sha256:<64位digest>
 registry.example.com/your-namespace/one-postgres-ha-tools@sha256:<64位digest>
 ```
 
-只写 tag 会被拒绝。私有镜像需要提前在控制端和各节点的 Docker 上登录对应 Registry。
+首次交互配置时，如果控制端缺少工具镜像，向导会在构建前询问镜像来源。国内环境可粘贴已发布工具镜像的完整摘要，也可提前设置 `HA_TOOLS_IMAGE`。
+仓库前缀下须有 `etcd` 和 `haproxy` 两个仓库。`auto` 会先询问候选仓库前缀，再从每台核心节点检查两个固定摘要的镜像清单。全部可读时采用该前缀，检测失败时可重新选择。只有明确回答 `yes` 或 `y` 才会继续探测官方上游。自动检测仅读取清单，手动选择会跳过探测。
+输入 `SAVE` 后，后续安装沿用所选来源。已有配置可在 `all.vars.core_image_namespace` 更新仓库前缀。
+私有镜像需要提前在控制端和各节点的 Docker 上登录对应 Registry。
 密码通过交互输入或 `--password-stdin` 提供；向导不收集、复制或分发 Registry 密码。
 详细发布与安装方式见 [镜像发布与拉取部署](images.md)。
 

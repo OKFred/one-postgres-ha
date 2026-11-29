@@ -89,8 +89,9 @@ APT 继续校验 Debian 或 Docker 的签名，pip 使用单个已选择的索�
 
 容器镜像本身通过 Registry 拉取。Docker Hub、Quay，以及 GitHub 上的 Ansible collection、
 Compose CLI 等资源有各自的下载路径，不受 Debian／PyPI 换源覆盖。
-可使用自己的 Registry 发布预构建工具和 PostgreSQL 镜像，并按 digest 固定，
-减少部署现场的构建和外部下载。步骤见 [镜像发布与拉取部署](images.md)。
+如果安装现场无法访问 Docker Hub 和 Quay，在可访问上游的发布机把工具、PostgreSQL、etcd 和 HAProxy
+准备到现场可达的 Registry。控制端预先设置 `HA_TOOLS_IMAGE`，节点使用预构建 PostgreSQL 和
+`core_image_namespace`。步骤见 [镜像发布与拉取部署](images.md)。
 
 ## 镜像站说明
 

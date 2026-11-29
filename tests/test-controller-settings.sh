@@ -9,6 +9,10 @@ printf 'all: {}\n' >"$WORK/project/.local/inventory.yml"
 cat >"$WORK/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 set -Eeuo pipefail
+if [[ -n ${BOOTSTRAP_LOG:-} ]]; then
+  printf '%s %s %s\n' "$1" "${2:-}" "${3:-}" >>"$BOOTSTRAP_LOG"
+  if [[ "$1 ${2:-}" == 'image inspect' ]]; then [[ $3 == "${CACHED_IMAGE:-}" ]] || exit 1; fi
+fi
 if [[ $1 == run ]]; then printf '%s\0' "$@" >"$SETTINGS_ARGS"; fi
 MOCK
 chmod +x "$WORK/bin/docker"
@@ -60,3 +64,37 @@ ln -s "$WORK/linked-settings" "$settings"
 expect_rejection
 
 echo 'PASS: persisted controller settings, explicit overrides and non-executable private config'
+
+rm -- "$settings" "$WORK/project/.local/inventory.yml"
+export BOOTSTRAP_PROJECT="$WORK/project" BOOTSTRAP_LOG="$WORK/docker.log" HA_DOWNLOAD_SOURCE=official
+default_image=one-postgres-ha-tools:pg17.11
+configure_fixture() {
+  : >"$BOOTSTRAP_LOG"
+  rm -f -- "$SETTINGS_ARGS"
+  printf '%s\n' "$1" | script -qec 'bash "$BOOTSTRAP_PROJECT/ops.sh" configure' /dev/null >"$WORK/output" 2>&1
+}
+
+configure_fixture "$saved_image"
+grep -Fq 'Enter to build' "$WORK/output"
+[[ $(head -n1 "$BOOTSTRAP_LOG") == "image inspect $default_image" ]]
+[[ $(grep -E '^(pull|build) ' "$BOOTSTRAP_LOG") == "pull $saved_image " ]]
+grep -Fzxq "HA_CONFIGURE_TOOLS_IMAGE=$saved_image" "$SETTINGS_ARGS"
+
+configure_fixture ''
+[[ $(grep -E '^(pull|build) ' "$BOOTSTRAP_LOG") == 'build --pull=false --build-arg' ]]
+grep -Fzxq "HA_CONFIGURE_TOOLS_IMAGE=$default_image" "$SETTINGS_ARGS"
+
+CACHED_IMAGE=$default_image configure_fixture ''
+if grep -Eq '^(pull|build) ' "$BOOTSTRAP_LOG" || grep -Fq 'Enter to build' "$WORK/output"; then exit 1; fi
+grep -Fzxq "HA_CONFIGURE_TOOLS_IMAGE=$default_image" "$SETTINGS_ARGS"
+
+HA_TOOLS_IMAGE=$saved_image configure_fixture ''
+if grep -Fq 'Enter to build' "$WORK/output"; then exit 1; fi
+[[ $(head -n1 "$BOOTSTRAP_LOG") == "image inspect $saved_image" ]]
+grep -Fzxq "HA_CONFIGURE_TOOLS_IMAGE=$saved_image" "$SETTINGS_ARGS"
+
+for invalid in 'registry.example.com/tools:latest' 'local-typo'; do
+  if configure_fixture "$invalid"; then echo 'Invalid bootstrap image accepted' >&2; exit 1; fi
+  [[ $(cat "$BOOTSTRAP_LOG") == "image inspect $default_image" && ! -e $SETTINGS_ARGS ]]
+done
+echo 'PASS: fresh configuration selects pinned tools before building, reuses cache and rejects invalid input'

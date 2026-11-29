@@ -32,28 +32,62 @@ bash scripts/publish-images.sh YOUR_REGISTRY/YOUR_NAMESPACE --push
 忽略的 `.local/publish/`，不包含登录密码。Registry 能否接收多架构索引，以及两种架构的拉取运行，
 需要分别做真实验收；云端构建能力与接收本地构建镜像是不同功能。
 
+## 将 etcd 和 HAProxy 复制到国内 Registry
+
+在能访问上游的发布机执行。提前在国内 Registry 创建 `etcd`、`haproxy` 两个私有仓库；发布账号需要推送权限，部署节点只需拉取权限。将下例中的 `registry.example.com/team` 替换为实际地址。Skopeo 会按项目锁定的摘要复制完整多架构索引，ARM64 和 AMD64 共用同一份摘要。[Skopeo 复制选项](https://github.com/podman-container-tools/skopeo/blob/main/docs/skopeo-copy.1.md)
+
+```bash
+(
+  set -euo pipefail
+  source config/versions.env
+  prefix=registry.example.com/team
+  skopeo login "${prefix%%/*}"
+  for origin in "$ETCD_IMAGE" "docker.io/library/$HAPROXY_IMAGE"; do
+    digest=${origin##*@}
+    repo_tag=${origin%@*}
+    repo=${repo_tag%:*}
+    dest="$prefix/${repo##*/}:sha256-${digest#sha256:}"
+    skopeo copy --all --preserve-digests "docker://$repo@$digest" "docker://$dest"
+    hash=$(skopeo inspect --raw "docker://$dest" | sha256sum)
+    [[ "sha256:${hash%% *}" == "$digest" ]] || { echo "摘要校验失败：$dest" >&2; exit 1; }
+    printf '%s@%s\n' "${dest%:*}" "$digest"
+  done
+)
+```
+
+命令会回读目标索引并核对原始字节的 SHA-256。升级时从新版本的仓库目录重新执行，再更新集群。
+
 ## 使用发布镜像安装
 
-将发布输出的摘要填入私有 `.local/inventory.yml`，保留全部现有节点、网络、SSD 和凭据配置：
+国内控制端先登录 Registry。全新交互配置时，如果本机缺少默认工具镜像，可以在构建前粘贴发布记录中的工具镜像完整引用，也可以用下面的环境变量预填。每个目标节点使用执行部署的 Docker 身份登录同一 Registry（使用 sudo 部署时执行 `sudo docker login`）。
+
+```bash
+docker login registry.example.com
+export HA_TOOLS_IMAGE=registry.example.com/team/one-postgres-ha-tools@sha256:YOUR_TOOLS_INDEX_DIGEST
+bash ops.sh configure
+```
+
+向导中填写发布的 PG 镜像引用。核心镜像来源可直接填国内仓库前缀、选上游，或输入 `auto` 后填写国内仓库前缀。
+自动检测从每台选中的 etcd／HAProxy 节点查询两份固定摘要的镜像清单。国内仓库全部通过就采用，失败时先询问是否探测上游。探测不下载镜像层，实际部署仍取决于 Docker daemon 的网络、证书和拉取权限。
+
+已有 inventory 时，更新私有 `.local/inventory.yml` 的这三项：
 
 ```yaml
 all:
   vars:
     postgres_image_mode: prebuilt
-    postgres_ha_image: YOUR_REGISTRY/YOUR_NAMESPACE/one-postgres-ha@sha256:YOUR_INDEX_DIGEST
+    postgres_ha_image: registry.example.com/team/one-postgres-ha@sha256:YOUR_PG_INDEX_DIGEST
+    core_image_namespace: registry.example.com/team
 ```
 
-工具镜像通过环境变量指定，使用输出中的完整摘要：
+确认三台目标节点都能按上述复制命令输出的完整引用执行 `sudo docker pull`，随后在控制端执行：
 
 ```bash
-export HA_TOOLS_IMAGE=YOUR_REGISTRY/YOUR_NAMESPACE/one-postgres-ha-tools@sha256:YOUR_INDEX_DIGEST
 bash install.sh --plan
 bash install.sh
 ```
 
-控制端及每个目标节点必须先完成私有 Registry 的 Docker 登录。安装脚本不会自动分发 Registry 密码。
-工具镜像缺失时拉取；PG 在 `prebuilt` 模式下只拉取指定摘要，不在节点编译。
-默认 `postgres_image_mode: source` 保留原有本地构建流程；etcd 和 HAProxy 继续使用固定上游摘要。
+在三个设置均指向国内 Registry 的预构建部署中，控制端拉取工具镜像，节点拉取 PG、etcd、HAProxy。Keepalived 仍由目标主机的 APT 源提供，安装前检查对应版本可用。默认源码模式继续在节点构建 PG，留空 `core_image_namespace` 时按项目锁定的上游地址拉取 etcd 和 HAProxy。
 
 这些命令部署或更新集群，不清空已有数据库。确实要得到空集群时，按
 [清理与重装](reinstall.md) 先预览并确认执行清理。

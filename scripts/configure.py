@@ -31,6 +31,14 @@ def username(value):
     return value
 
 
+def image_namespace(value):
+    namespace = (r"(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|localhost)"
+                 r"(?::[0-9]+)?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+")
+    if not re.fullmatch(namespace, value):
+        fail("Use registry/namespace for etcd and haproxy, for example registry.example.com/team")
+    return value
+
+
 def default_voters(count):
     if count < 3:
         fail("At least three PostgreSQL nodes are required")
@@ -252,7 +260,7 @@ def collect(stage, vip, user, ips):
     print("Common qualifying SSD mounts:", ", ".join(sorted(common)), file=sys.stderr)
 
 
-def render(stage, mount, cidr, postgres, tools, key_host):
+def render(stage, mount, cidr, postgres, tools, key_host, core_image_namespace=""):
     import yaml  # Remote probes deliberately need only the Python standard library.
 
     metadata = json.loads((stage / "metadata.json").read_text())
@@ -277,6 +285,8 @@ def render(stage, mount, cidr, postgres, tools, key_host):
                  "etcd_nonstandard_members_confirmed": metadata["etcd_nonstandard_members_confirmed"],
                  "admin_cidrs": [nodes[0]["controller_ip"] + "/32"], "client_cidrs": [client],
                  "minimum_data_free_gib": 20, "backup_target": {"enabled": False}}
+    if core_image_namespace:
+        variables["core_image_namespace"] = image_namespace(core_image_namespace)
     if not key_host:
         variables["ansible_password"] = "{{ lookup('ansible.builtin.file', private_dir + '/secrets/ssh-password') }}"
     hosts = {}
@@ -342,6 +352,8 @@ def main():
         print(ipv4(*args))
     elif command == "user":
         print(username(*args))
+    elif command == "core-namespace":
+        print(image_namespace(*args))
     elif command == "voters-default":
         print(" ".join(map(str, default_voters(int(args[0])))))
     elif command == "voters":
