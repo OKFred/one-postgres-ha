@@ -1,7 +1,8 @@
 - name: Prepare and reload the existing proxy
-  when:
-    - not hostvars[groups.core_nodes[0]].pg_ha_join_already_accepted
-    - not add_node_plan | default(false) | bool
+  when: >-
+    remove_node_apply | default(false) | bool
+    or (not hostvars[groups.core_nodes[0]].pg_ha_join_already_accepted | default(true) | bool
+    and not add_node_plan | default(false) | bool)
   block:
     - name: Render all replica candidates
       ansible.builtin.template:

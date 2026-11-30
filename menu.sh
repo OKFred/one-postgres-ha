@@ -88,7 +88,8 @@ node_menu() {
       '2. Preview adding a PG replica -- 新增 PG 副本预览' \
       '3. Add a PG replica -- 执行新增 PG 副本' \
       '4. Controlled switchover (selects an eligible synchronous replica) -- 受控切主（自动选择合格同步副本）' \
-      '5. Node removal guidance -- 移除节点说明' \
+      '5. Preview retiring a PG replica -- 预览退役 PG 副本' \
+      '6. Retire a PG replica -- 执行退役 PG 副本' \
       '0. Back -- 返回'
     ask 'Choose an option (Enter to exit) -- 请选择（直接回车退出）：'
     case "$answer" in
@@ -105,8 +106,12 @@ node_menu() {
         confirm 'Switch the PostgreSQL primary, affecting existing connections; the workflow selects an eligible synchronous replica -- 将切换 PostgreSQL 主库并影响已有连接；目标由既有流程选择合格同步副本。' || continue
         run ops.sh switchover ;;
       5|05)
-        printf '%s\n' 'No controlled remove-node command exists. Removing an inventory entry or changing etcd membership alone is unsafe -- 当前没有受控 remove-node 命令。不要仅从 inventory 删除节点或修改 etcd 成员。' \
-          'Only PG replicas can be added; removal needs a separate replication, proxy and membership cleanup procedure -- 新增节点只支持 PG 副本；移除需另行设计复制、代理和成员清理流程。' ;;
+        node_name || continue
+        run ops.sh remove-node "$node" --plan ;;
+      6|06)
+        node_name || continue
+        confirm 'Retire the PostgreSQL-only replica after verifying a different synchronous standby. Data is retained -- 确认其他同步副本可用后，退役这个普通 PG 副本并保留其数据。' || continue
+        run ops.sh remove-node "$node" --apply ;;
       0|00) return ;;
       *) printf 'Invalid option; choose again -- 输入有误，请重新选择。\n' ;;
     esac

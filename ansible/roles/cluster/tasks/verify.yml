@@ -25,8 +25,8 @@
 - name: Require one primary and one database identity
   ansible.builtin.assert:
     that:
-      - groups.pg_nodes | map('extract', hostvars, 'pg_ha_sql') | selectattr('in_recovery', 'equalto', false) | list | length == 1
-      - groups.pg_nodes | map('extract', hostvars, 'pg_ha_sql') | map(attribute='system_identifier') | unique | length == 1
+      - pg_ha_active_nodes | map('extract', hostvars, 'pg_ha_sql') | selectattr('in_recovery', 'equalto', false) | list | length == 1
+      - pg_ha_active_nodes | map('extract', hostvars, 'pg_ha_sql') | map(attribute='system_identifier') | unique | length == 1
   run_once: true
 
 - name: Require a streaming synchronous replica on the primary

@@ -74,7 +74,7 @@ postgresql:
     - local all all scram-sha-256
     - host all {{ postgres_user }} 127.0.0.1/32 scram-sha-256
     - host replication replicator 127.0.0.1/32 scram-sha-256
-{% for host in groups.pg_nodes %}
+{% for host in groups.pg_nodes | reject('equalto', remove_node | default('')) %}
     - host replication replicator {{ hostvars[host].node_ip }}/32 scram-sha-256
     - host all rewind_user {{ hostvars[host].node_ip }}/32 scram-sha-256
     - host all all {{ hostvars[host].node_ip }}/32 scram-sha-256

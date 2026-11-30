@@ -1,0 +1,115 @@
+- name: Check that the replica can be retired safely
+  ansible.builtin.include_tasks: check-retirement.yml
+
+- name: Require data and deployment ownership with no unfinished join
+  ansible.builtin.assert:
+    that:
+      - pg_ha_deployment_marker.stat.exists
+      - pg_ha_marker.stat.exists
+      - not pg_ha_pending_marker.stat.exists
+    fail_msg: The target must be an established member of this deployment.
+
+- name: Read the recorded retirement identity
+  ansible.builtin.slurp:
+    src: "{{ data_root }}/.one-postgres-ha-retiring"
+  register: pg_ha_retiring_identity
+  when: pg_ha_retiring_marker.stat.exists
+
+- name: Refuse to resume an unrelated retirement
+  ansible.builtin.assert:
+    that: pg_ha_retiring_identity.content | b64decode | trim == cluster_name + ':' + node_name + ':' + pg_ha_retire_system_id
+  when: pg_ha_retiring_marker.stat.exists
+
+- name: Find the running owned PostgreSQL service
+  ansible.builtin.command:
+    argv: [docker, compose, --env-file, .env, ps, --quiet, --no-trunc, --status, running, postgres]
+    chdir: "{{ deployment_root }}"
+  changed_when: false
+  register: pg_ha_retire_container
+
+- name: Require one running service or a recorded stopped retirement
+  ansible.builtin.assert:
+    that:
+      - pg_ha_retire_container.stdout_lines | length <= 1
+      - pg_ha_retire_container.stdout | trim is match('^[a-f0-9]{64}$') or pg_ha_retiring_marker.stat.exists
+      - pg_ha_retire_container.stdout_lines | difference(pg_ha_watchdog_containers.stdout_lines) | length == 0
+
+- name: Verify the live target identity and role
+  when: pg_ha_retire_container.stdout | trim | length > 0
+  block:
+    - name: Read the target PostgreSQL identity
+      ansible.builtin.include_tasks: read-sql.yml
+
+    - name: Require a physical replica of this cluster
+      ansible.builtin.assert:
+        that:
+          - pg_ha_sql.system_identifier == pg_ha_retire_system_id
+          - pg_ha_sql.in_recovery
+
+- name: Show the retirement plan
+  ansible.builtin.debug:
+    msg:
+      target: "{{ remove_node }}"
+      remaining_synchronous: "{{ pg_ha_retire_sync }}"
+      steps: [quarantine, reload_proxies, stop_replica, reload_peer_access, verify]
+      preserve_data: true
+      execution: "{{ 'apply' if remove_node_apply | default(false) | bool else 'plan_only' }}"
+
+- name: Prevent the replica from joining again during an interrupted retirement
+  ansible.builtin.copy:
+    content: "{{ cluster_name }}:{{ node_name }}:{{ pg_ha_retire_system_id }}\n"
+    dest: "{{ data_root }}/.one-postgres-ha-retiring"
+    owner: root
+    group: root
+    mode: '0600'
+    force: false
+  when: remove_node_apply | default(false) | bool
+
+- name: Disable promotion and synchronous selection before reloading proxies
+  when:
+    - remove_node_apply | default(false) | bool
+    - pg_ha_retire_container.stdout | trim | length > 0
+  block:
+    - name: Render the replica with quarantine tags
+      ansible.builtin.template:
+        src: patroni.yml.j2
+        dest: "{{ deployment_root }}/config/patroni.yml"
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Reload the targeted Patroni member
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --env-file
+          - .env
+          - exec
+          - -T
+          - postgres
+          - /usr/local/bin/patroni-entrypoint
+          - patronictl
+          - -c
+          - /etc/one-postgres-ha/patroni.yml
+          - reload
+          - "{{ cluster_name }}"
+          - "{{ node_name }}"
+          - --force
+        chdir: "{{ deployment_root }}"
+      no_log: true
+      changed_when: true
+
+    - name: Wait for the quarantined replica to acknowledge both tags
+      ansible.builtin.uri:
+        url: "http://{{ node_ip }}:{{ patroni_port }}/patroni"
+        status_code: 200
+        return_content: true
+      register: pg_ha_retire_quarantine
+      retries: "{{ (operation_timeout | int / 2) | int }}"
+      delay: 2
+      until:
+        - pg_ha_retire_quarantine.status | default(0) == 200
+        - (pg_ha_retire_quarantine.json | default({})).role | default('') == 'replica'
+        - (pg_ha_retire_quarantine.json | default({})).get('tags', {}).get('nofailover', false)
+        - (pg_ha_retire_quarantine.json | default({})).get('tags', {}).get('nosync', false)

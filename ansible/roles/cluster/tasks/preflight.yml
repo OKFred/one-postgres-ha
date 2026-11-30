@@ -151,6 +151,23 @@
     follow: false
   register: pg_ha_pending_marker
 
+- name: Inspect the replica retirement marker
+  ansible.builtin.stat:
+    path: "{{ data_root }}/.one-postgres-ha-retiring"
+    follow: false
+  register: pg_ha_retiring_marker
+
+- name: Refuse to deploy or join a replica marked for retirement
+  ansible.builtin.assert:
+    that:
+      - remove_node | default('') == inventory_hostname
+      - pg_ha_retiring_marker.stat.isreg
+      - pg_ha_retiring_marker.stat.uid == 0
+      - pg_ha_retiring_marker.stat.mode == '0600'
+      - pg_ha_retiring_marker.stat.nlink == 1
+    fail_msg: This member has a retirement marker. Resume removal with the original inventory or review the marker before reuse.
+  when: pg_ha_retiring_marker.stat.exists
+
 - name: Inspect the data directory
   ansible.builtin.stat:
     path: "{{ data_root }}"
@@ -284,7 +301,8 @@
 
 - name: Inspect PostgreSQL containers allowed to hold the watchdog
   ansible.builtin.command:
-    argv: [docker, ps, --quiet, --filter, "label=com.docker.compose.project={{ compose_project_name }}", --filter, label=com.docker.compose.service=postgres]
+    argv: [docker, ps, --quiet, --no-trunc, --filter, "label=com.docker.compose.project={{ compose_project_name }}",
+           --filter, label=com.docker.compose.service=postgres]
   register: pg_ha_watchdog_containers
   changed_when: false
 
