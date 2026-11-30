@@ -80,9 +80,10 @@ expect_calls $'install.sh\nuninstall.sh <--apply> <--purge-data>\nops.sh <help>\
 grep -Fq '21' "$work/output"
 unset MENU_TEST_CONFIRM
 
-run_menu $'5\n2\nreplica04\n3\nreplica04\nno\n4\nno\n5\n0\n0\n'
-expect_calls $'ops.sh <add-node> <replica04> <--plan>\n'
-grep -Fq 'remove-node' "$work/output"
+run_menu $'5\n2\nreplica04\n3\nreplica04\nno\n4\nno\n5\nreplica04\n6\nreplica04\nno\n0\n0\n'
+expect_calls $'ops.sh <add-node> <replica04> <--plan>\nops.sh <remove-node> <replica04> <--plan>\n'
+run_menu $'5\n6\nreplica04\nAPPLY\n0\n0\n'
+expect_calls $'ops.sh <remove-node> <replica04> <--apply>\n'
 run_menu $'5\n3\nreplica04\nAPPLY\n4\nAPPLY\n0\n6\n1\nAPPLY\n2\nAPPLY\n0\n0\n'
 expect_calls $'ops.sh <add-node> <replica04>\nops.sh <switchover>\nops.sh <backup>\nops.sh <restore-test>\n'
 run_menu $'6\n1\nno\n2\nno\n0\n0\n'

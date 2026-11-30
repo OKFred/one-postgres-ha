@@ -1,0 +1,76 @@
+- name: Validate the requested replica before contacting it
+  hosts: core_nodes[0]
+  gather_facts: false
+  tasks:
+    - name: Require an inventoried PostgreSQL-only replica
+      ansible.builtin.assert:
+        that:
+          - remove_node is defined
+          - remove_node is match('^[a-z][a-z0-9_-]{0,62}$')
+          - remove_node in groups.pg_nodes
+          - remove_node not in groups.core_nodes
+          - groups.pg_nodes | length >= 4
+          - hostvars[remove_node].node_name == remove_node
+        fail_msg: Only a PostgreSQL-only replica can be retired. Keep at least three PostgreSQL members.
+
+- name: Check the original cluster inventory
+  ansible.builtin.import_playbook: preflight.yml
+
+- name: Check and isolate the requested replica
+  hosts: "{{ remove_node | default('__missing_remove_node__') }}"
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    cluster_action: prepare-retirement
+    join_quarantined: true
+  roles: [cluster]
+
+- name: Remove the replica from the existing proxies
+  hosts: core_nodes
+  serial: 1
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    cluster_action: reload-proxy
+  roles:
+    - role: cluster
+      when: remove_node_apply | default(false) | bool
+
+- name: Stop only the quarantined PostgreSQL container
+  hosts: "{{ remove_node | default('__missing_remove_node__') }}"
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    cluster_action: stop-retired-replica
+  roles:
+    - role: cluster
+      when: remove_node_apply | default(false) | bool
+
+- name: Update peer access and verify the remaining cluster
+  hosts: "pg_nodes:!{{ remove_node | default('__missing_remove_node__') }}"
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - name: Reload peer access on one host at a time
+      ansible.builtin.include_role:
+        name: cluster
+        tasks_from: allow-replica.yml
+        apply:
+          throttle: 1
+      when: remove_node_apply | default(false) | bool
+
+    - name: Verify PostgreSQL etcd and proxy invariants on remaining hosts
+      ansible.builtin.include_role:
+        name: cluster
+        tasks_from: verify.yml
+      when: remove_node_apply | default(false) | bool
+
+    - name: Report validated retirement
+      ansible.builtin.debug:
+        msg: "{{ remove_node }} retired. Remove it from pg_nodes in the private inventory. Its database files were retained."
+      run_once: true
+      when: remove_node_apply | default(false) | bool

@@ -1,0 +1,59 @@
+- name: Recheck the primary and remaining synchronous replica immediately before stopping
+  ansible.builtin.include_tasks: check-retirement.yml
+
+- name: Stop the owned replica container without deleting data
+  ansible.builtin.command:
+    argv: [docker, stop, --time, '120', "{{ pg_ha_retire_container.stdout | trim }}"]
+  when: pg_ha_retire_container.stdout | trim | length > 0
+  changed_when: true
+
+- name: Wait for the retired member to disappear from Patroni
+  ansible.builtin.uri:
+    url: "http://{{ hostvars[groups.core_nodes[0]].node_ip }}:{{ patroni_port }}/cluster"
+    status_code: 200
+    return_content: true
+  delegate_to: "{{ groups.core_nodes[0] }}"
+  register: pg_ha_retired_cluster
+  retries: "{{ (operation_timeout | int / 2) | int }}"
+  delay: 2
+  until:
+    - pg_ha_retired_cluster.status | default(0) == 200
+    - remove_node not in ((pg_ha_retired_cluster.json | default({})).members | default([]) | map(attribute='name') | list)
+
+- name: Recheck synchronous service after the retired member has left
+  ansible.builtin.include_tasks: check-retirement.yml
+
+- name: Report the retired replica's physical slot for Patroni to reconcile
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - --env-file
+      - .env
+      - exec
+      - -T
+      - postgres
+      - /usr/local/bin/pg-admin
+      - psql
+      - -X
+      - -A
+      - -t
+      - -d
+      - postgres
+      - -c
+      - >-
+        SELECT COALESCE(json_agg(json_build_object('slot',slot_name,'active',active)), '[]'::json)
+        FROM pg_replication_slots
+        WHERE slot_type = 'physical' AND slot_name = '{{ remove_node | replace("-", "_") }}';
+    chdir: "{{ deployment_root }}"
+  delegate_to: "{{ pg_ha_leader_host }}"
+  register: pg_ha_retired_slots
+  changed_when: false
+
+- name: Confirm no active connection is using the retired replica's slot
+  ansible.builtin.assert:
+    that: pg_ha_retired_slots.stdout | from_json | selectattr('active', 'equalto', true) | list | length == 0
+
+- name: Expose the observed slot state without forcing a drop
+  ansible.builtin.debug:
+    msg: "{{ pg_ha_retired_slots.stdout | from_json }}"

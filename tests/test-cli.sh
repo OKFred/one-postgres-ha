@@ -6,6 +6,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/project/.local"
 cp "$root/ops.sh" "$tmp/project/ops.sh"
 echo 'all: {}' >"$tmp/project/.local/inventory.yml"
+echo 'test known hosts' >"$tmp/project/.local/known_hosts"
 cat >"$tmp/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 [[ "$1" != run ]] || printf '%s\0' "$@" >"$MOCK_LOG"
@@ -39,15 +40,26 @@ expect_failure() {
 }
 expect_failure add-node 'node;touch-bad'
 expect_failure add-node node04 --apply
+expect_failure remove-node 'node;touch-bad' --apply
+expect_failure remove-node node04 --force
 expect_failure migrate-apply postgres
 expect_failure --inventory
 bash "$tmp/project/ops.sh" add-node node04 --plan
 mapfile -d '' args <"$tmp/arguments"
 printf '%s\n' "${args[@]}" | grep -Fxq 'add_node_plan=true'
 printf '%s\n' "${args[@]}" | grep -Fxq 'ansible/add-node.yml'
+bash "$tmp/project/ops.sh" remove-node node04
+mapfile -d '' args <"$tmp/arguments"
+printf '%s\n' "${args[@]}" | grep -Fxq 'remove_node=node04'
+printf '%s\n' "${args[@]}" | grep -Fxq 'ansible/remove-node.yml'
+if printf '%s\n' "${args[@]}" | grep -Fxq 'remove_node_apply=true'; then exit 1; fi
+bash "$tmp/project/ops.sh" remove-node node04 --apply
+mapfile -d '' args <"$tmp/arguments"
+printf '%s\n' "${args[@]}" | grep -Fxq 'remove_node_apply=true'
 exec 8>"$tmp/project/.local/operations.lock"
 flock -n 8
 expect_failure deploy
+expect_failure remove-node node04 --apply
 expect_failure migrate-plan
 bash "$tmp/project/ops.sh" status
 flock -u 8

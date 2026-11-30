@@ -148,13 +148,16 @@ try:
     if deployed:
         permitted={'.one-postgres-ha-cluster','.one-postgres-ha-retained.json','.env','docker-compose.yml','config','secrets','bin','images'}
         require(all(entry.name in permitted for entry in pathlib.Path(deployment).iterdir()), 'Unknown deployment files require manual review')
-        permitted={'.one-postgres-ha-cluster','.one-postgres-ha-join-pending','postgres','etcd'}
+        permitted={'.one-postgres-ha-cluster','.one-postgres-ha-join-pending','.one-postgres-ha-retiring','postgres','etcd'}
         require(all(entry.name in permitted for entry in pathlib.Path(data).iterdir()), 'Unknown data-root files require manual review')
         for directory in [deployment+'/config',deployment+'/secrets',deployment+'/bin',deployment+'/images',data+'/postgres',data+'/etcd']:
             p=pathlib.Path(directory)
             require(not p.is_symlink() and (not p.exists() or p.is_dir()), 'A managed child root is linked or not a directory')
         if regular(data+'/.one-postgres-ha-join-pending'):
             require(pathlib.Path(data+'/.one-postgres-ha-join-pending').read_text().strip() == cluster, 'Pending marker identity mismatch')
+        if regular(data+'/.one-postgres-ha-retiring'):
+            marker=pathlib.Path(data+'/.one-postgres-ha-retiring').read_text().strip()
+            require(bool(re.fullmatch(re.escape(cluster+':'+node+':')+r'[0-9]+',marker)), 'Retirement marker identity mismatch')
         if regular(data+'/postgres/PG_VERSION',owner=999):
             require(pathlib.Path(data+'/postgres/PG_VERSION').read_text().strip() == '17',
                     'Only PostgreSQL 17 data is supported; use the matching old release to uninstall PG18 data, not this deployment')
@@ -463,7 +466,7 @@ PY
       # Audit proved ownership, canonical roots, an SSD mount and no nested mounts.
       # rm does not follow internal symlinks; --one-file-system adds a second boundary.
       rm -rf --one-file-system -- "$DATA/postgres" "$DATA/etcd"
-      rm -f -- "$DATA/.one-postgres-ha-join-pending" "$DATA/.one-postgres-ha-cluster"
+      rm -f -- "$DATA/.one-postgres-ha-join-pending" "$DATA/.one-postgres-ha-retiring" "$DATA/.one-postgres-ha-cluster"
       rmdir -- "$DATA"
       rm -rf --one-file-system -- "$DEPLOYMENT"
     fi

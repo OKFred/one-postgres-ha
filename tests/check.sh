@@ -19,7 +19,7 @@ cp -R ansible config images .ansible-lint .yamllint.yml "$lint_root/"
     [[ "$playbook" != ansible/inventory.example.yml ]] || continue
     ansible-playbook -i ansible/inventory.example.yml "$playbook" --syntax-check \
       -e project_root="$PWD" -e private_dir="$PWD/.local" \
-      -e add_node=replica04 -e ha_data_operation=backup -e ha_data_database=one_minihouse
+      -e add_node=replica04 -e remove_node=replica04 -e ha_data_operation=backup -e ha_data_database=one_minihouse
   done
 )
 bash tests/test-cli.sh

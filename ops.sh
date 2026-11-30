@@ -11,6 +11,7 @@ Usage: bash ops.sh [--inventory FILE] COMMAND [ARGUMENTS]
   backup | restore-test | switchover | rollback [one_minihouse|nexus]
   migrate-plan|migrate-apply [one_minihouse|nexus]
   add-node NODE [--plan]
+  remove-node NODE [--plan|--apply]
   install [--plan|--apply]
   uninstall [--plan|--apply] [--keep-data|--purge-data] [--confirm TOKEN]
   package
@@ -110,6 +111,17 @@ case "$COMMAND" in
     fi
     PLAYBOOK=ansible/add-node.yml
     ;;
+  remove-node)
+    [[ $# -ge 1 && $# -le 2 ]] || die 'remove-node requires NODE [--plan|--apply]'
+    [[ "$1" =~ ^[a-z][a-z0-9_-]{0,62}$ ]] || die 'Invalid node name'
+    EXTRA+=(-e "remove_node=$1")
+    case "${2:---plan}" in
+      --plan) READ_ONLY=true ;;
+      --apply) EXTRA+=(-e 'remove_node_apply=true') ;;
+      *) die 'Only --plan or --apply is supported' ;;
+    esac
+    PLAYBOOK=ansible/remove-node.yml
+    ;;
   backup|restore-test|migrate-plan|migrate-apply|rollback)
     [[ $# -le 1 ]] || die 'Unexpected arguments'
     DATABASE="${1:-one_minihouse}"
@@ -169,7 +181,7 @@ if [[ "$COMMAND" != tools && "$COMMAND" != check && "$COMMAND" != configure ]]; 
   [[ -f "$INVENTORY" ]] || die "Missing inventory: $INVENTORY; copy ansible/inventory.example.yml to .local/inventory.yml"
   INVENTORY="$(cd -- "$(dirname -- "$INVENTORY")" && pwd -P)/$(basename -- "$INVENTORY")"
 fi
-if [[ "$COMMAND" == install || "$COMMAND" == cleanup ]]; then
+if [[ "$COMMAND" == install || "$COMMAND" == cleanup || "$COMMAND" == remove-node ]]; then
   [[ -s "$ROOT/.local/known_hosts" ]] || die 'Missing .local/known_hosts; verify each SSH host fingerprint before installation or cleanup'
 fi
 if [[ $COMMAND == configure && -z ${HA_TOOLS_IMAGE:-} && ! -e $INVENTORY && ! -e $CONTROLLER_ENV &&
@@ -327,7 +339,7 @@ run_tool() {
 if [[ "$COMMAND" == check ]]; then
   run_tool "$TOOLS_IMAGE" bash tests/check.sh; exit 0
 fi
-if [[ "$COMMAND" == install || "$COMMAND" == cleanup ]]; then
+if [[ "$COMMAND" == install || "$COMMAND" == cleanup || "$COMMAND" == remove-node ]]; then
   # Preview, confirmation and execution must use the same private host list.
   cp -- "$INVENTORY" "$TOOL_DIR/inventory.yml"
   chmod 0600 "$TOOL_DIR/inventory.yml"

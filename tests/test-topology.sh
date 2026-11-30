@@ -21,6 +21,7 @@ defaults = yaml.safe_load((root / 'ansible/roles/cluster/defaults/main.yml').rea
 deploy = yaml.safe_load((root / 'ansible/deploy.yml').read_text())
 preflight = yaml.safe_load((root / 'ansible/roles/cluster/tasks/preflight.yml').read_text())
 cleanup = yaml.safe_load((root / 'ansible/cleanup.yml').read_text())
+retirement = yaml.safe_load((root / 'ansible/remove-node.yml').read_text())
 
 def named(items, name):
     matches = [item for item in items if item.get('name') == name]
@@ -54,6 +55,30 @@ def execute(name, private_inventory, plays, success=True, message=None):
     (directory / 'result.log').write_text(result.stdout + result.stderr)
     if (result.returncode == 0) != success or (message and message not in result.stdout):
         raise AssertionError(f'{name}: unexpected production gate result\n{result.stdout}\n{result.stderr}')
+
+for name, target, accepted in [('ordinary', 'node04', True), ('voter', 'node01', False), ('unknown', 'node99', False)]:
+    settings = inventory(4, [1, 2, 3], remove_node=target)
+    execute(f'retirement-target-{name}', settings, retirement[:1], success=accepted)
+
+retire_check = yaml.safe_load((root / 'ansible/roles/cluster/tasks/check-retirement.yml').read_text())
+sync_selection = [
+    named(retire_check, 'Reject retirement of the current primary'),
+    named(retire_check, 'Identify a current synchronous standby that will remain'),
+    named(retire_check, 'Require a distinct synchronous standby before changing the replica'),
+]
+for name, leader, links, accepted in [
+    ('eligible', 'node01', [('node02', 'streaming', 'sync'), ('node04', 'streaming', 'async')], True),
+    ('primary', 'node04', [('node02', 'streaming', 'sync')], False),
+    ('only-sync', 'node01', [('node02', 'streaming', 'async'), ('node04', 'streaming', 'sync')], False),
+    ('sync-not-streaming', 'node01', [('node02', 'catchup', 'sync')], False),
+]:
+    settings = inventory(4, [1, 2, 3], remove_node='node04', pg_ha_leader_name=leader,
+                         pg_ha_sql=dict(in_recovery=False, system_identifier='123',
+                                        replication=[dict(application_name=member, state=state, sync_state=sync)
+                                                     for member,state,sync in links]))
+    execute(f'retirement-sync-{name}', settings,
+            [dict(name='Check synchronous safety for retirement', hosts='node04',
+                  gather_facts=False, tasks=sync_selection)], success=accepted)
 
 gates = [named(preflight, 'Validate inventory invariants'),
          named(cleanup[0]['tasks'], 'Require the full cluster inventory and an explicit cleanup mode')]

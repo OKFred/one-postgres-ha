@@ -30,3 +30,4 @@ join_catchup_timeout: 600
 operation_timeout: 180
 replica_max_lag_bytes: 1048576
 join_quarantined: false
+pg_ha_active_nodes: "{{ groups.pg_nodes | reject('equalto', remove_node | default('')) | list }}"

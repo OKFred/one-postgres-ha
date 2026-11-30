@@ -1,0 +1,52 @@
+- name: Require healthy etcd endpoints for retirement
+  ansible.builtin.include_tasks:
+    file: etcd-health.yml
+    apply:
+      delegate_to: "{{ groups.core_nodes[0] }}"
+
+- name: Find the current primary
+  ansible.builtin.include_tasks: read-cluster.yml
+
+- name: Reject retirement of the current primary
+  ansible.builtin.assert:
+    that: pg_ha_leader_name != remove_node
+    fail_msg: Switch the primary to an eligible remaining member before retiring this replica.
+
+- name: Read the primary replication state
+  ansible.builtin.include_tasks:
+    file: read-sql.yml
+    apply:
+      delegate_to: "{{ pg_ha_leader_host }}"
+
+- name: Identify a current synchronous standby that will remain
+  ansible.builtin.set_fact:
+    pg_ha_retire_sync: >-
+      {{ pg_ha_sql.replication | rejectattr('application_name', 'equalto', remove_node)
+      | selectattr('state', 'equalto', 'streaming') | selectattr('sync_state', 'equalto', 'sync')
+      | map(attribute='application_name') | intersect(pg_ha_active_nodes)
+      | reject('equalto', pg_ha_leader_name) | list | sort }}
+    pg_ha_retire_system_id: "{{ pg_ha_sql.system_identifier }}"
+
+- name: Require a distinct synchronous standby before changing the replica
+  ansible.builtin.assert:
+    that:
+      - not pg_ha_sql.in_recovery
+      - pg_ha_retire_sync | length > 0
+    fail_msg: Retirement requires a different streaming synchronous standby. The target may still be needed for writes.
+
+- name: Read the surviving synchronous standby's health
+  ansible.builtin.uri:
+    url: "http://{{ hostvars[pg_ha_retire_sync[0]].node_ip }}:{{ patroni_port }}/patroni"
+    status_code: 200
+    return_content: true
+  register: pg_ha_retire_sync_health
+  delegate_to: "{{ groups.core_nodes[0] }}"
+
+- name: Require an eligible surviving standby
+  ansible.builtin.assert:
+    that:
+      - pg_ha_retire_sync_health.json.state == 'running'
+      - pg_ha_retire_sync_health.json.role == 'replica'
+      - not pg_ha_retire_sync_health.json.tags.nofailover | default(false)
+      - not pg_ha_retire_sync_health.json.tags.nosync | default(false)
+      - not pg_ha_retire_sync_health.json.watchdog_failed | default(false)
