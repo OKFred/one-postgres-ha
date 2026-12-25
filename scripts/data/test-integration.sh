@@ -10,7 +10,7 @@ network=$prefix
 source_name="$prefix-source"
 target_name="$prefix-target"
 target_image=$(sed -n 's/^POSTGRES_BASE_IMAGE=//p' "$repo/versions.lock")
-source_image=${PG17_TEST_IMAGE:-postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73}
+source_image=${PG17_TEST_IMAGE:-postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325}
 root="$repo/.local/data-tests/$prefix"
 mkdir -p -- "$root"
 cleanup() {

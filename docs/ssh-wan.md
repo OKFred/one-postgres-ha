@@ -22,7 +22,7 @@
 
 - 可信控制端：Python 3.10+、OpenSSL、OpenSSH client、Bash；没有新的常驻控制服务。
 - PG 宿主：Linux systemd、Docker Compose、Bash、Python 3、iptables/ip6tables（含 DOCKER-USER）、iproute2、flock、fuser，以及经单独验证可独占的 `/dev/watchdog`。云节点和异地 SSH 接收端均须准备 OpenSSH server、OpenSSL 和支持 `-e` 的 chpasswd。不会自动安装软件或禁用 watchdog。
-- 每台 PG 宿主先从本项目固定源码构建本机架构的镜像：`docker build -t one-postgres-ha:pg17.11-patroni4.1.5 images/postgres`；也可在私有配置 `images.postgres` 指定已验证的多架构索引 digest。单角色包不携带构建工具或控制端源码，不会临时切换到其他镜像。
+- 每台 PG 宿主先从本项目固定源码构建本机架构的镜像：`docker build -t one-postgres-ha:pg17.12-patroni4.1.5 images/postgres`；也可在私有配置 `images.postgres` 指定已验证的多架构索引 digest。单角色包不携带构建工具或控制端源码，不会临时切换到其他镜像。
 - 家庭网关：OpenWrt procd、**OpenSSH client**、nftables、nslookup、ubus 和专用可用 UID；异地接收端还需要 OpenSSH server、OpenSSL 和支持 `-e` 的 chpasswd。Dropbear 不自动替换，原有网页隧道不修改。软件准备和公网 SSH 入口须由可信运维人员单独完成。
 - `ssh.remote` 必须终止在实际承载远端固定监听的网关，不能填写任意跳板机。SSH 端点既要有明确 IPv4 白名单，也要有独立核对的 known_hosts；不自动信任 ssh-keyscan。
 - 三个 Docker 网段必须是不重叠的 RFC1918 `/24`，不与 LAN、路由或其他 Docker 网络重叠。云端集群服务仅绑定 loopback 和自身 bridge 网关，不绑定公网地址。

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-ARG POSTGRES_BASE_IMAGE=postgres:17.11-bookworm@sha256:858bb5e98eed02eb8cafbcdc007f9a65d1b613972028944a8ec2133ccaf80d27
+ARG POSTGRES_BASE_IMAGE=postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
 FROM ${POSTGRES_BASE_IMAGE}
 ARG DOWNLOAD_SOURCE=official
 COPY --chmod=0555 images/postgres/source-profiles.sh /usr/local/bin/ha-source-profiles

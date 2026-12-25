@@ -27,7 +27,7 @@ etcd 使用双向 TLS；PostgreSQL 和 Patroni 管理 API 当前未启用 TLS，
 
 ## 服务
 
-- PostgreSQL 17.11＋Patroni 4.1.5，严格同步一个备库。
+- PostgreSQL 17.12＋Patroni 4.1.5，严格同步一个备库。
 - etcd 3.6.15，默认选择不超过 7 台的最大奇数成员，客户端和成员通信使用双向 TLS。
 - HAProxy 根据 Patroni 的主库状态转发，Keepalived 在所选核心节点的宿主机间迁移内网 VIP。
 - 数据各自存放在本地 SSD，备份写到独立服务器。
@@ -275,7 +275,7 @@ bash ops.sh remove-node replica04 --apply
 
 命令成功后，从私有 inventory 移除该节点，再运行 `bash ops.sh verify`。若中断，保留原 inventory 并重跑同一条退役命令。
 退役标记会保护保留的数据目录，复用这块盘前先独立确认数据保留与清理范围。
-已有集群升级一次只更新一个节点，等待复制恢复后继续。
+已有集群升级一次只更新一个节点，等待复制恢复后继续。升级到 17.12 前请检查[控制端工具、索引和备份注意事项](docs/postgres17.md#已有-pg17-集群)。
 
 ## 可选业务迁移适配器
 

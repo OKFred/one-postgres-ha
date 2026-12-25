@@ -21,7 +21,7 @@ if [[ ${1:-} != --inside ]]; then
   CONTROLLER="$RUNID-controller"
   RUN_IMAGE="$RUNID-tools"
   LEGACY_IMAGE="$RUNID-legacy-postgres"
-  TOOLS_IMAGE=${HA_TOOLS_IMAGE:-one-postgres-ha-tools:pg17.11}
+  TOOLS_IMAGE=${HA_TOOLS_IMAGE:-one-postgres-ha-tools:pg17.12}
   mkdir -p "$ROOT/.local/reports"
   WORK=$(mktemp -d "$ROOT/.local/cleanup-containers.XXXXXXXX")
   cleanup() {
@@ -67,7 +67,7 @@ DOCKERFILE
   fi
   cp "$ROOT/scripts/ci/install-compose.sh" "$WORK/install-compose.sh"
   cat >"$WORK/Dockerfile" <<'DOCKERFILE'
-ARG TOOLS_IMAGE=one-postgres-ha-tools:pg17.11
+ARG TOOLS_IMAGE=one-postgres-ha-tools:pg17.12
 FROM docker:29.7.2-cli@sha256:3f4743208d2338c934d7b8bcfbe1bb54c0b2355c510ad5e0f31c0c4a54bd704e AS cli
 FROM ${TOOLS_IMAGE}
 COPY --from=cli /usr/local/bin/docker /usr/local/bin/docker

@@ -2,9 +2,9 @@
 
 ## 当前 PG17 基线
 
-当前源码固定 PostgreSQL 17.11＋Patroni 4.1.5，尚未记录本版本的公开预构建镜像。
+当前源码固定 PostgreSQL 17.12＋Patroni 4.1.5，尚未记录本版本的公开预构建镜像。
 首次配置时 `PostgreSQL image` 留空，在节点从固定基础镜像构建；工具镜像使用
-`one-postgres-ha-tools:pg17.11`。本项目普通官方 `postgres` 基础镜像不能直接替代 PG＋Patroni 应用镜像。
+`one-postgres-ha-tools:pg17.12`。本项目普通官方 `postgres` 基础镜像不能直接替代 PG＋Patroni 应用镜像。
 
 发布方法见 [镜像发布与拉取部署](docs/images.md)。发布后填写实际生成的多架构索引 digest，
 不要把下面的 PG18 摘要改标签后当成 PG17 镜像。

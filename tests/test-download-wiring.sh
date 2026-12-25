@@ -71,7 +71,7 @@ for profile in ('official', 'ustc', 'tuna'):
     values['lookup'] = lambda _plugin, path: Path(path).read_text()
     result = template.render(**values)
     assert result.splitlines().count('HA_DOWNLOAD_SOURCE=' + profile) == 1
-    assert 'POSTGRES_BASE_IMAGE=postgres:17.11-bookworm@sha256:' in result
+    assert 'POSTGRES_BASE_IMAGE=postgres:17.12-bookworm@sha256:' in result
 compose = yaml.safe_load((root / 'docker-compose.yml').read_text())
 assert compose['services']['postgres']['build']['args']['DOWNLOAD_SOURCE'] == '${HA_DOWNLOAD_SOURCE:-official}'
 PY

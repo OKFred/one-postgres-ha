@@ -124,7 +124,7 @@ for name, mode, image, accepted, action in cases:
     rendered = template.render(**variables)
     settings = [line for line in rendered.splitlines() if line.startswith('POSTGRES_HA_IMAGE=')]
     assert len(settings)==1, (name,settings)
-    expected = image or 'one-postgres-ha:pg17.11-patroni4.1.5'
+    expected = image or 'one-postgres-ha:pg17.12-patroni4.1.5'
     assert settings[0]=='POSTGRES_HA_IMAGE='+expected, (name,settings)
     assert rendered.splitlines().count('HA_DOWNLOAD_SOURCE=ustc') == 1
     pins = (root/'config/versions.env').read_text().splitlines()
@@ -148,7 +148,7 @@ for name, mode, image, accepted, action in json.loads((work/'cases.json').read_t
     log = work/'docker.log'
     log.write_text('')
     environment = os.environ.copy()
-    environment['IMAGE_FIXTURE_CONFIG_IMAGE'] = image or 'one-postgres-ha:pg17.11-patroni4.1.5'
+    environment['IMAGE_FIXTURE_CONFIG_IMAGE'] = image or 'one-postgres-ha:pg17.12-patroni4.1.5'
     result = subprocess.run(['ansible-playbook','-i',str(work/'inventory.yml'),str(work/(name+'.yml'))],
         stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,env=environment)
     if (result.returncode==0) != accepted:

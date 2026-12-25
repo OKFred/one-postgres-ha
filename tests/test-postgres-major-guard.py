@@ -118,7 +118,7 @@ def entrypoint_cases(work):
     text = text.replace("/run/secrets/", str(private) + "/").replace("/run/patroni", str(runtime)).replace("/run/postgresql", str(runtime))
     (fixture / "entrypoint.sh").write_text(text)
     for name, value, accepted in (("17", "17\n", True), ("18", "18\n", False), ("19", "19\n", False),
-                                  ("16", "16\n", False), ("minor", "17.11\n", False),
+                                  ("16", "16\n", False), ("minor", "17.12\n", False),
                                   ("empty", None, True), ("linked", "17\n", False)):
         data = fixture / name
         data.mkdir()
@@ -167,7 +167,7 @@ def image_contract_cases(work):
         for executable in required:
             target = image / executable.lstrip("/")
             target.parent.mkdir(parents=True, exist_ok=True)
-            version = "18.6" if name == "pg18-binary" else "19.1" if name == "pg19-binary" else "17.11"
+            version = "18.6" if name == "pg18-binary" else "19.1" if name == "pg19-binary" else "17.12"
             target.write_text("#!/bin/sh\nprintf '%s\\n' 'postgres (PostgreSQL) " + version + "'\n")
             target.chmod(0o700)
         if name == "missing-pg17-binary":

@@ -63,11 +63,19 @@ printf 'HA_TOOLS_IMAGE=%s\n' "$saved_image" >"$WORK/linked-settings"
 ln -s "$WORK/linked-settings" "$settings"
 expect_rejection
 
+rm -- "$settings"
+printf 'HA_TOOLS_IMAGE=one-postgres-ha-tools:pg17.11\nHA_SSH_KEY=%s\n' "$WORK/other-key" >"$settings"
+bash "$WORK/project/ops.sh" status 2>"$WORK/warning"
+grep -Fq 'HA_TOOLS_IMAGE=one-postgres-ha-tools:pg17.12' "$WORK/warning"
+HA_TOOLS_IMAGE=one-postgres-ha-tools:pg17.12 bash "$WORK/project/ops.sh" status 2>"$WORK/warning"
+grep -Fzxq 'one-postgres-ha-tools:pg17.12' "$SETTINGS_ARGS"
+grep -Fxq 'HA_TOOLS_IMAGE=one-postgres-ha-tools:pg17.11' "$settings"
+[[ ! -s $WORK/warning ]]
 echo 'PASS: persisted controller settings, explicit overrides and non-executable private config'
 
 rm -- "$settings" "$WORK/project/.local/inventory.yml"
 export BOOTSTRAP_PROJECT="$WORK/project" BOOTSTRAP_LOG="$WORK/docker.log" HA_DOWNLOAD_SOURCE=official
-default_image=one-postgres-ha-tools:pg17.11
+default_image=one-postgres-ha-tools:pg17.12
 configure_fixture() {
   : >"$BOOTSTRAP_LOG"
   rm -f -- "$SETTINGS_ARGS"
