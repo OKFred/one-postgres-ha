@@ -33,14 +33,14 @@ with tempfile.TemporaryDirectory(prefix="pg17-data-versions-") as temporary:
 set -Eeuo pipefail
 printf 'docker %s\n' "$*" >>"$VERSION_LOG"
 if [[ ${!#} == --version ]]; then
-  printf 'pg_dump (PostgreSQL) %s\n' "${CLIENT_VERSION:-17.11}"
+  printf 'pg_dump (PostgreSQL) %s\n' "${CLIENT_VERSION:-17.12}"
 elif [[ " $* " == *' --list '* ]]; then
   if [[ $1 == run ]]; then
     [[ " $* " == *' -i '* && " $* " != *' --volume '* && ${!#} == --list ]] || exit 98
     [[ $(cat) == 'fixture archive' ]] || exit 99
   fi
   printf '; Dumped from database version: %s\n; Dumped by pg_dump version: %s\n' \
-    "${ARCHIVE_SERVER:-17.10}" "${ARCHIVE_CLIENT:-17.11}"
+    "${ARCHIVE_SERVER:-17.10}" "${ARCHIVE_CLIENT:-17.12}"
 elif [[ $1 == exec && $3 == pg_restore ]]; then
   :
 else
@@ -69,7 +69,7 @@ sql() {
   [[ $query == 'SHOW server_version_num;' ]] || exit 91
   case "$1" in
     source) printf '%s\n' "${SOURCE_VERSION:-170010}" ;;
-    target) printf '%s\n' "${TARGET_VERSION:-170011}" ;;
+    target) printf '%s\n' "${TARGET_VERSION:-170012}" ;;
     *) exit 92 ;;
   esac
 }
@@ -80,7 +80,7 @@ restore_sql() {
   query=$(cat)
   printf 'isolated-sql %s\n' "$query" >>"$VERSION_LOG"
   if [[ $query == 'SHOW server_version_num;' ]]; then
-    printf '%s\n' "${RESTORE_VERSION:-170011}"
+    printf '%s\n' "${RESTORE_VERSION:-170012}"
   fi
 }
 case "$VERSION_ACTION" in
@@ -121,6 +121,8 @@ esac
                                 capture_output=True, timeout=15, check=False)
         return result, log.read_text(), archive
 
+    result, calls, _ = run(CLIENT_VERSION="17.12", SOURCE_VERSION="170011", TARGET_VERSION="170012")
+    assert result.returncode == 0, result.stderr
     result, calls, _ = run(CLIENT_VERSION="17.9", SOURCE_VERSION="170011", TARGET_VERSION="170010")
     assert result.returncode == 0, result.stderr
     assert "live-sql source" in calls and "live-sql target" in calls

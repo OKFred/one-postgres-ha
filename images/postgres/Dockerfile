@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-ARG POSTGRES_BASE_IMAGE=postgres:17.11-bookworm@sha256:858bb5e98eed02eb8cafbcdc007f9a65d1b613972028944a8ec2133ccaf80d27
+ARG POSTGRES_BASE_IMAGE=postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
 FROM ${POSTGRES_BASE_IMAGE} AS dependencies
 USER root
 ARG DOWNLOAD_SOURCE=official
@@ -38,4 +38,4 @@ ENTRYPOINT ["/usr/local/bin/patroni-entrypoint"]
 CMD ["patroni", "/etc/one-postgres-ha/patroni.yml"]
 HEALTHCHECK --interval=10s --timeout=5s --start-period=120s CMD ["/usr/local/bin/patroni-healthcheck"]
 LABEL org.opencontainers.image.title="one-postgres-ha" \
-    org.opencontainers.image.description="PostgreSQL 17.11 with Patroni 4.1.5; non-root, file credentials, external etcd3"
+    org.opencontainers.image.description="PostgreSQL 17.12 with Patroni 4.1.5; non-root, file credentials, external etcd3"

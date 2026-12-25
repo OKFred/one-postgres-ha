@@ -164,7 +164,10 @@ if [[ -e "$CONTROLLER_ENV" || -L "$CONTROLLER_ENV" ]]; then
     esac
   done <"$CONTROLLER_ENV"
 fi
-TOOLS_IMAGE="${HA_TOOLS_IMAGE:-one-postgres-ha-tools:pg17.11}"
+TOOLS_IMAGE="${HA_TOOLS_IMAGE:-one-postgres-ha-tools:pg17.12}"
+if [[ $TOOLS_IMAGE == one-postgres-ha-tools:pg17.11 ]]; then
+  echo 'WARNING: saved controller still uses PG 17.11 tools. For 17.12 set HA_TOOLS_IMAGE=one-postgres-ha-tools:pg17.12 before running ops.sh tools.' >&2
+fi
 if [[ "$COMMAND" == package ]]; then
   command -v git >/dev/null || die 'git is required'
   git -C "$ROOT" diff --quiet HEAD || die 'Commit tracked changes before packaging'

@@ -29,12 +29,16 @@
 - 本次未部署现场集群、未创建 VM，也未完成新的 watchdog、VIP 或实际断网故障验收。
   架构检查不会因 CI 或虚拟机环境而自动关闭这些保护。
 
-## 当前 PG17 基线
+## PostgreSQL 17.12
+
+已核对官方 17.12 Bookworm 和 Alpine 多架构索引的 SHA-256 以及 Linux ARM64、AMD64 清单。此前的运行记录只适用于当时的版本。升级前另做备份恢复和原生节点验证。
+
+## PostgreSQL 17.11 历史基线
 
 以下记录提交前的本地验证。对应提交的 AMD64／ARM64 原生构建与容器集成结果，
 以 [Check deployment 工作流](https://github.com/OKFred/one-postgres-ha/actions/workflows/check.yml) 为准。
 
-当前源码改为 PostgreSQL 17.11＋Patroni 4.1.5。下方 PG18 的历史通过记录不代表 PG17 已经完成
+当时的源码使用 PostgreSQL 17.11＋Patroni 4.1.5。下方 PG18 的历史通过记录不代表 PG17 已经完成
 镜像运行、ARM64 原生或现场故障验收；本轮新增验证及其边界在此单独记录。
 
 - 官方 `postgres:17.11-bookworm` OCI 索引已通过 Registry HTTPS 响应与本地 SHA256 计算核对，

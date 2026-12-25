@@ -159,7 +159,7 @@ prompt 'Client IPv4 CIDR' "$network"
 cidr=$ANSWER
 prompt 'PostgreSQL image (empty builds from pinned source; otherwise registry@sha256:digest)'
 postgres=$ANSWER
-prompt 'Tools image (project local tag or registry@sha256:digest)' "${HA_CONFIGURE_TOOLS_IMAGE:-one-postgres-ha-tools:pg17.11}"
+prompt 'Tools image (project local tag or registry@sha256:digest)' "${HA_CONFIGURE_TOOLS_IMAGE:-one-postgres-ha-tools:pg17.12}"
 tools=$ANSWER
 core_image_namespace=''
 if [[ -n $postgres ]]; then

@@ -2,8 +2,8 @@
 
 ## 当前版本
 
-新安装固定 PostgreSQL 17.11＋Patroni 4.1.5。基础镜像使用官方
-`postgres:17.11-bookworm@sha256:858bb5e98eed02eb8cafbcdc007f9a65d1b613972028944a8ec2133ccaf80d27`，
+新安装固定 PostgreSQL 17.12＋Patroni 4.1.5。基础镜像使用官方
+`postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8`，
 索引包含 Linux AMD64 和 ARM64；镜像摘要同时记录在 `versions.lock` 和 `config/versions.env`。
 安装向导仍选择源码构建或符合本项目契约的预构建镜像，不接受任意大版本切换。
 
@@ -13,7 +13,7 @@
 
 ## 更新控制端工具
 
-工具镜像也包含 PostgreSQL 客户端。本版本的本地标签为 `one-postgres-ha-tools:pg17.11`，
+工具镜像也包含 PostgreSQL 客户端。本版本的本地标签为 `one-postgres-ha-tools:pg17.12`，
 用于避免沿用旧 PG18 工具缓存。若旧 `.local/controller.env` 或 `HA_TOOLS_IMAGE` 环境变量
 显式指定了旧的 PG18 工具摘要／标签，需要先自行改为本版本工具镜像或新发布的 PG17 工具 digest；
 脚本不会自动覆盖私有配置。然后在控制端项目目录构建工具镜像：
@@ -24,6 +24,23 @@ bash ops.sh tools
 
 同样，旧 inventory 中的 PG18 `postgres_ha_image` 必须先审查，不能用于新的 PG17 部署。
 首次配置向导不会覆盖已有 inventory。
+
+## 已有 PG17 集群
+
+先核对最近的完整备份与恢复演练、复制状态和仲裁。17.11 → 17.12 不需要导出重建数据库。若使用预构建镜像，应先构建并发布本项目的 17.12 应用和工具镜像，更新私有配置的摘要。拉取代码不会自动替换用户固定的镜像。若用源码构建，可临时覆盖旧工具标签。
+
+```bash
+export HA_TOOLS_IMAGE=one-postgres-ha-tools:pg17.12
+bash ops.sh tools
+bash ops.sh status
+bash ops.sh verify
+bash install.sh --plan
+# 预览正常、有可恢复备份并进入维护窗口后再执行
+bash install.sh
+bash ops.sh verify
+```
+
+维护时逐节点更新，主库切换可能中断已有连接。升级后在所有实例确认 `SHOW server_version;`，并按 [17.12 迁移说明](https://www.postgresql.org/docs/17/release-17-12.html) 排查可能受影响的索引，按需安排 `REINDEX`。使用 PostgreSQL 物理增量备份时，在升级后重新做一次完整备份作为新基线。部署器不会自动重建索引或替换备份。
 
 ## 已有 PG18 数据
 
