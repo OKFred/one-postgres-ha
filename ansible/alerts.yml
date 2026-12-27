@@ -1,0 +1,47 @@
+- name: Sample each PostgreSQL member without installing a node agent
+  hosts: pg_nodes
+  gather_facts: false
+  become: true
+  no_log: true
+  tasks:
+    - name: Run the bounded read-only probe from stdin
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -I
+          - -B
+          - "-"
+          - "{{ deployment_root | default('/opt/one-postgres-ha') }}"
+          - "{{ data_mount }}"
+          - "{{ data_root }}"
+          - "{{ cluster_name }}"
+          - "{{ 'core' if inventory_hostname in groups.core_nodes else 'replica' }}"
+          - "{{ lookup('ansible.builtin.env', 'HA_ALERT_DBS') }}"
+        stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/alerts/node_probe.py') }}"
+      register: pg_ha_alert_probe
+      timeout: 40
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+
+- name: Save one private controller sample including unreachable members
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  no_log: true
+  vars:
+    ansible_become: false
+  tasks:
+    - name: Keep only membership and probe output in this run's temporary directory
+      ansible.builtin.copy:
+        dest: "{{ lookup('ansible.builtin.env', 'HA_ALERT_SAMPLE', default=undef()) }}"
+        mode: '0600'
+        content: |
+          {
+          {% for host in groups.pg_nodes %}
+          {{ host | to_json }}: {
+            "core": {{ (host in groups.core_nodes) | to_json }},
+            "probe": {{ hostvars[host].pg_ha_alert_probe.stdout | default('') | to_json }}
+          }{{ ',' if not loop.last else '' }}
+          {% endfor %}
+          }

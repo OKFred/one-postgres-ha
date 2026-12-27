@@ -16,6 +16,8 @@ Usage: bash ops.sh [--inventory FILE] COMMAND [ARGUMENTS]
   uninstall [--plan|--apply] [--keep-data|--purge-data] [--confirm TOKEN]
   package
   sources [auto|official|ustc|tuna|clear|--show]
+  alerts init|configure|check|preview|run|status|log|test
+  alerts timer enable|disable|status (optional, controller only)
   ssh-wan COMMAND [OPTIONS] (isolated experimental boundary; see ssh-wan --help)
 
 Inventory defaults to .local/inventory.yml. Windows: run through WSL.
@@ -37,6 +39,8 @@ COMMAND="${1:-help}"
 EXTRA=()
 PLAYBOOK=''
 READ_ONLY=false
+ALERT_LOCAL=false
+INTERACTIVE=false
 INSTALL_APPLY=true
 CLEANUP_APPLY=false
 CLEANUP_CONFIRM=''
@@ -47,6 +51,25 @@ case "$COMMAND" in
   ssh-wan) exec bash "$ROOT/scripts/ssh-wan.sh" "$@" ;;
   sources) exec bash "$ROOT/scripts/download-sources.sh" "$@" ;;
   uninstall) exec bash "$ROOT/uninstall.sh" --inventory "$INVENTORY" "$@" ;;
+  alerts)
+    [[ $INVENTORY == "$ROOT/.local/inventory.yml" ]] || die 'Alerts require this controller default inventory'
+    if [[ ${1:-} == timer && $# == 2 ]]; then exec bash "$ROOT/scripts/alerts/timer.sh" "$2"; fi
+    [[ $# == 1 ]] || die 'Expected one alerts action; see ops.sh help'
+    case $1 in
+      init|check|status|log|test) ALERT_LOCAL=true ;;
+      configure)
+        [[ -t 0 && -t 1 ]] || die 'Use an interactive terminal for hidden webhook input'
+        ALERT_LOCAL=true
+        INTERACTIVE=true
+        ;;
+      preview|run)
+        [[ -s $ROOT/.local/known_hosts && ! -L $ROOT/.local/known_hosts && ! -L $INVENTORY ]] ||
+          die 'Check default inventory and verified .local/known_hosts'
+        ;;
+      *) die 'Unknown alerts action; see ops.sh help' ;;
+    esac
+    READ_ONLY=true
+    ;;
   configure)
     if [[ ${1:-} == --help || ${1:-} == -h ]]; then
       [[ $# -eq 1 ]] || die 'Unexpected arguments'
@@ -55,6 +78,7 @@ case "$COMMAND" in
     [[ $# -eq 0 ]] || die 'configure accepts no arguments'
     [[ "$INVENTORY" == "$ROOT/.local/inventory.yml" ]] || die 'configure writes only .local/inventory.yml; do not specify another inventory'
     [[ -t 0 && -t 1 ]] || die 'configure requires an interactive terminal; Windows: use WSL'
+    INTERACTIVE=true
     ;;
   tools|check|secrets|package) [[ $# -eq 0 ]] || die 'Unexpected arguments' ;;
   preflight|plan|status|verify|deploy|switchover)
@@ -180,7 +204,7 @@ if [[ "$COMMAND" == package ]]; then
   printf 'Deployment bundle: %s\n' "$ARCHIVE"; exit 0
 fi
 command -v docker >/dev/null || die 'Docker CLI is required; enable Docker Desktop WSL integration on Windows'
-if [[ "$COMMAND" != tools && "$COMMAND" != check && "$COMMAND" != configure ]]; then
+if [[ "$COMMAND" != tools && "$COMMAND" != check && "$COMMAND" != configure && $ALERT_LOCAL == false ]]; then
   [[ -f "$INVENTORY" ]] || die "Missing inventory: $INVENTORY; copy ansible/inventory.example.yml to .local/inventory.yml"
   INVENTORY="$(cd -- "$(dirname -- "$INVENTORY")" && pwd -P)/$(basename -- "$INVENTORY")"
 fi
@@ -267,13 +291,26 @@ if [[ "$COMMAND" == tools ]] || ! docker image inspect "$TOOLS_IMAGE" >/dev/null
 fi
 [[ "$COMMAND" != tools ]] || exit 0
 RUN=(docker run --rm --init --read-only --tmpfs '/tmp:rw,exec,nosuid,size=256m'
-  --mount "type=bind,src=$ROOT,dst=/workspace"
   --workdir /workspace
   -e ANSIBLE_LOCAL_TEMP=/tmp/ansible-local
   -e ANSIBLE_HOME=/tmp/ansible-home
   -e "HA_DOWNLOAD_SOURCE=$HA_DOWNLOAD_SOURCE"
   -e ANSIBLE_CONFIG=/workspace/ansible/ansible.cfg)
-if [[ "$COMMAND" == configure ]]; then
+prefix=tool
+if [[ $COMMAND == alerts ]]; then
+  prefix=alert-tool
+  [[ ! -L $ROOT/.local/alerts ]] || die 'Alert directory must not be a symlink'
+  if [[ $1 == init ]]; then mkdir -p "$ROOT/.local/alerts"; fi
+  [[ -d $ROOT/.local/alerts ]] || die 'Run bash ops.sh alerts init first'
+  for folder in scripts/alerts config ansible; do
+    RUN+=(--mount "type=bind,src=$ROOT/$folder,dst=/workspace/$folder,readonly")
+  done
+  RUN+=(--mount "type=bind,src=$ROOT/.local/alerts,dst=/workspace/.local/alerts")
+  case $1 in init|check|configure|status|log) RUN+=(--network none) ;; esac
+else
+  RUN+=(--mount "type=bind,src=$ROOT,dst=/workspace")
+fi
+if [[ $INTERACTIVE == true ]]; then
   RUN+=(--interactive --tty -e "HA_CONFIGURE_TOOLS_IMAGE=$TOOLS_IMAGE")
   exec 7<&0
 fi
@@ -282,7 +319,7 @@ if [[ "$COMMAND" == check ]]; then
   RUN+=(--tmpfs '/run:rw,noexec,nosuid,size=16m')
 fi
 TOOL_PID=''
-TOOL_DIR=$(mktemp -d "$ROOT/.local/tool.XXXXXXXX")
+TOOL_DIR=$(mktemp -d "$ROOT/.local/$prefix.XXXXXXXX")
 TOOL_CID="$TOOL_DIR/container.cid"
 RUN+=(--cidfile "$TOOL_CID")
 cleanup_tool() {
@@ -328,7 +365,7 @@ run_tool() {
     [[ "$state" != running ]] || die 'Previous controller is still running between stages'
     rm -f -- "$TOOL_CID"
   fi
-  if [[ "$COMMAND" == configure ]]; then
+  if [[ $INTERACTIVE == true ]]; then
     # Background shell commands otherwise lose stdin; preserve the user's TTY.
     "${RUN[@]}" "$@" <&7 &
   else
@@ -341,6 +378,9 @@ run_tool() {
 }
 if [[ "$COMMAND" == check ]]; then
   run_tool "$TOOLS_IMAGE" bash tests/check.sh; exit 0
+fi
+if [[ $ALERT_LOCAL == true ]]; then
+  run_tool "$TOOLS_IMAGE" python3 -B scripts/alerts/main.py "$1"; exit 0
 fi
 if [[ "$COMMAND" == install || "$COMMAND" == cleanup || "$COMMAND" == remove-node ]]; then
   # Preview, confirmation and execution must use the same private host list.
@@ -362,12 +402,20 @@ if [[ -n "${HA_SSH_KEY:-}" ]]; then
   if [[ "$COMMAND" == configure ]]; then
     RUN+=(-e HA_CONFIGURE_KEY_PATH=/ssh-key -e "HA_CONFIGURE_KEY_HOST_PATH=$HA_SSH_KEY")
   fi
+elif [[ $COMMAND == alerts && -e $ROOT/.local/secrets/ssh-password ]]; then
+  # The legacy inventory looks up this one file. Never mount the entire secrets tree.
+  auth=$ROOT/.local/secrets/ssh-password
+  [[ ! -L $ROOT/.local/secrets && ! -L $auth && -f $auth && -s $auth ]] ||
+    die 'Unsafe saved SSH credential'
+  RUN+=(--mount "type=bind,src=$auth,dst=/workspace/.local/secrets/ssh-password,readonly")
 fi
 run_playbook() {
   run_tool "$TOOLS_IMAGE" ansible-playbook -i /inventory.yml "$1" \
     -e project_root=/workspace -e private_dir=/workspace/.local "${@:2}"
 }
-if [[ "$COMMAND" == configure ]]; then
+if [[ $COMMAND == alerts ]]; then
+  run_tool "$TOOLS_IMAGE" python3 -B scripts/alerts/main.py "$1"
+elif [[ "$COMMAND" == configure ]]; then
   run_tool "$TOOLS_IMAGE" bash scripts/configure.sh
 elif [[ "$COMMAND" == install ]]; then
   if [[ "$INSTALL_APPLY" == false ]]; then

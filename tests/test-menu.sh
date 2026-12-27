@@ -47,7 +47,7 @@ expect_calls ''
 # A blank menu selection exits immediately, leaving later input unused.
 run_menu $'\n03\n00\n'
 expect_calls ''
-for submenu in 2 4 5 6 7; do
+for submenu in 2 4 5 6 7 10; do
   run_menu "$submenu"$'\n\n0\n03\n00\n'
   expect_calls ''
 done
@@ -68,6 +68,10 @@ expect_calls $'ops.sh <configure>\nops.sh <status>\nops.sh <preflight>\nops.sh <
 run_menu $'09\n00\n'
 expect_calls $'ops.sh <sources>\n'
 grep -Fq '09. Download sources -- 下载源与测速' "$work/output"
+run_menu $'10\n1\n2\n3\n4\n5\nNO\n6\n7\n8\nNO\n9\nNO\n10\nNO\n11\n0\n0\n'
+expect_calls $'ops.sh <alerts> <init>\nops.sh <alerts> <configure>\nops.sh <alerts> <check>\nops.sh <alerts> <preview>\nops.sh <alerts> <status>\nops.sh <alerts> <log>\nops.sh <alerts> <timer> <status>\n'
+run_menu $'10\n05\nAPPLY\n08\nAPPLY\n09\nAPPLY\n10\nAPPLY\n0\n0\n'
+expect_calls $'ops.sh <alerts> <run>\nops.sh <alerts> <test>\nops.sh <alerts> <timer> <enable>\nops.sh <alerts> <timer> <disable>\n'
 run_menu $'2\n1\n2\n0\n7\n1\n2\n3\n4\n0\n0\n'
 expect_calls $'install.sh <--plan>\ninstall.sh\nuninstall.sh <--plan> <--keep-data>\nuninstall.sh <--apply> <--keep-data>\nuninstall.sh <--plan> <--purge-data>\nuninstall.sh <--apply> <--purge-data>\n'
 # Root entries retain their own INSTALL/instance/path confirmations.

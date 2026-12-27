@@ -1,0 +1,10 @@
+{
+  "label": "PG-HA",
+  "feishu": false,
+  "confirm_samples": 2,
+  "disk_free_gib": 20,
+  "replica_lag_mib": 64,
+  "traffic_mib_s": 50,
+  "lock_waiters": 1,
+  "databases": {}
+}

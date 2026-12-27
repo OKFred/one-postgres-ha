@@ -49,6 +49,40 @@ node_name() {
     return 1
   fi
 }
+alerts_menu() {
+  while true; do
+    printf '%s\n' '' 'Controller alerts -- 控制端告警' \
+      '01. Initialize local logs -- 初始化本地日志配置' \
+      '02. Configure and enable Feishu -- 配置并启用飞书机器人' \
+      '03. Validate settings -- 检查告警配置' \
+      '04. Preview without sending -- 只读采集预览（不发送）' \
+      '05. Run once -- 执行一轮（按配置通知）' \
+      '06. Active alerts -- 当前告警' \
+      '07. Recent logs -- 最近日志' \
+      '08. Send a test message -- 发送飞书测试消息' \
+      '09. Enable timer -- 启用每分钟检查' \
+      '10. Disable timer -- 停用定时检查' \
+      '11. Timer status -- 定时器状态' \
+      '00. Back -- 返回'
+    ask 'Choose an option (Enter to exit) -- 请选择（直接回车退出）：'
+    case "$answer" in
+      '') exit 0 ;;
+      1|01) run ops.sh alerts init ;;
+      2|02) run ops.sh alerts configure ;;
+      3|03) run ops.sh alerts check ;;
+      4|04) run ops.sh alerts preview ;;
+      5|05) confirm 'Run and notify if enabled -- 执行检查，若启用飞书则按规则通知。' && run ops.sh alerts run ;;
+      6|06) run ops.sh alerts status ;;
+      7|07) run ops.sh alerts log ;;
+      8|08) confirm 'Send to the configured group -- 将向配置的飞书群发送测试消息。' && run ops.sh alerts test ;;
+      9|09) confirm 'Install timer and check every minute -- 在控制端安装定时器，每分钟执行并按配置通知。' && run ops.sh alerts timer enable ;;
+      10) confirm 'Remove the controller timer -- 移除控制端告警定时器。' && run ops.sh alerts timer disable ;;
+      11) run ops.sh alerts timer status ;;
+      0|00) return ;;
+      *) printf 'Invalid option; choose again -- 输入有误，请重新选择。\n' ;;
+    esac
+  done
+}
 install_menu() {
   while true; do
     printf '%s\n' '' 'Install -- 安装' \
@@ -170,6 +204,7 @@ while true; do
     '07. Uninstall -- 卸载' \
     '08. Command help -- 命令帮助' \
     '09. Download sources -- 下载源与测速' \
+    '10. Feishu alerts and local logs -- 飞书告警与本地日志' \
     '00. Exit -- 退出'
   ask 'Choose an option (Enter to exit) -- 请选择（直接回车退出）：'
   case "$answer" in
@@ -183,6 +218,7 @@ while true; do
     7|07) uninstall_menu ;;
     8|08) run ops.sh help ;;
     9|09) run ops.sh sources ;;
+    10) alerts_menu ;;
     0|00) exit 0 ;;
     *) printf 'Invalid option; choose again -- 输入有误，请重新选择。\n' ;;
   esac
