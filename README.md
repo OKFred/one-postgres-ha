@@ -92,7 +92,7 @@ bash ops.sh sources --show     # 只查看当前选择
 所有节点架构必须一致，向导按实际检测保存 `expected_architecture: x86_64` 或 `aarch64`；
 手工配置应将该字段放在 `all.vars`，供 PG 节点和独立备份主机共同读取；旧 inventory 未填写时继续按 ARM64 检查。
 SSH 指纹须与各主机控制台核对，VIP 须自行预留；确认后才保存。
-默认在节点构建 PostgreSQL 镜像，也可填写预构建镜像的固定 digest。
+默认逐节点校验并复用已有 PostgreSQL 镜像，缺失或不匹配时才构建。也可填写预构建镜像的固定 digest。
 备份初始关闭，接入业务前另行配置并验收。
 
 3／4 台节点默认选 3 个 etcd 成员，5／6 台默认选 5 个，7 台以上默认选 7 个。
@@ -152,7 +152,9 @@ Keepalived 是宿主机服务，所以完整首次部署需要 ops.sh deploy。
 不需要 Docker Swarm。控制端仍通过 Ansible 在各台服务器上分别运行 Compose，
 按顺序建立 etcd 仲裁、主库和副本，并配置宿主机 Keepalived 与 watchdog。
 
-默认 `postgres_image_mode: source` 在节点构建 PostgreSQL＋Patroni 镜像。
+默认 `postgres_image_mode: source` 先在各节点隔离校验本地 PostgreSQL＋Patroni 镜像。
+看到 `Verified local PostgreSQL image sha256:…` 即可复用，跳过该节点的镜像构建。
+校验规则和网络要求见[本地镜像复用](docs/images.md#本地镜像复用)。
 已有发布镜像时，在私有 inventory 的 `all.vars` 中改为：
 
 ```yaml
@@ -169,8 +171,8 @@ bash install.sh
 ```
 
 用实际发布的 digest 替换占位符。注册表镜像必须按 digest 固定；只写 tag 会被拒绝。
-工具镜像已缓存时直接使用，缺少时拉取。节点的部署和 `add-node` 都会拉取 PostgreSQL 镜像，
-不复制构建目录、不在目标服务器编译。镜像失败时停止部署，不切换到其他版本。
+工具镜像已缓存时直接使用，缺少时拉取。部署和 `add-node` 按完整摘要检查各节点上的预构建 PostgreSQL 镜像，
+仅在本地缺失时拉取。校验失败时停止部署，不切换版本或在目标服务器上编译。
 使用私有仓库时，控制端和各目标节点须提前完成 `docker login`，密码通过 `--password-stdin` 输入；
 项目不分发注册表密码。目标服务器无法访问 Docker Hub 或 Quay 时，在发布机将 etcd、HAProxy 同步到上述命名空间。
 首次配置时，如果控制机还没有工具镜像，可在构建前输入国内工具镜像的完整摘要，也可预设 `HA_TOOLS_IMAGE`。

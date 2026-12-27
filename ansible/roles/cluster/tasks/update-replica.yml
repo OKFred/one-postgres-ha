@@ -11,7 +11,7 @@
         that: pg_ha_sql.in_recovery
     - name: Reconcile the replica container
       ansible.builtin.command:
-        argv: [docker, compose, --env-file, .env, up, -d, --no-build, --force-recreate, postgres]
+        argv: [docker, compose, --env-file, .env, up, -d, --no-build, --pull, never, --force-recreate, postgres]
         chdir: "{{ deployment_root }}"
       changed_when: true
     - name: Wait for replica readiness

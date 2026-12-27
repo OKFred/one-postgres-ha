@@ -48,6 +48,7 @@ bash tests/test-publish-images.sh
 bash tests/test-entrypoints.sh
 bash tests/test-menu.sh
 bash tests/test-prebuilt-images.sh
+python3 -B tests/test-local-image.py
 bash tests/test-postgres-baseline.sh
 bash tests/test-postgres-major-guard.sh
 bash tests/test-cleanup-node.sh

@@ -142,16 +142,9 @@ def entrypoint_cases(work):
 
 
 def image_contract_cases(work):
-    source = yaml.safe_load((ROOT / "ansible/roles/cluster/tasks/prepare-image.yml").read_text())
-    first = next(index for index, task in enumerate(source)
-                 if task["name"] == "Read the actual configured PostgreSQL image reference")
-    tasks = source[first:]
-    assert len(tasks) == 4
-    probe = tasks[-1]["ansible.builtin.command"]["argv"]
-    assert probe[:5] == ["timeout", "--signal=TERM", "--kill-after=5", "30", "docker"]
-    assert "--rm" in probe and "--read-only" in probe and "--pull=never" in probe
-    assert "--mount" not in probe and "--volume" not in probe
+    ref = 'registry.example.com/project/claimed-pg17@sha256:' + 'a' * 64
     env = dict(os.environ, ANSIBLE_CONFIG=str(ROOT / "ansible/ansible.cfg"),
+               ANSIBLE_ROLES_PATH=str(ROOT / "ansible/roles"),
                ANSIBLE_HOME=str(work / "ansible-home"), ANSIBLE_LOCAL_TEMP=str(work / "ansible-local"),
                ANSIBLE_REMOTE_TEMP=str(work / "ansible-remote"))
     for name, accepted in (("pg17", True), ("pg18-binary", False), ("pg19-binary", False),
@@ -182,22 +175,27 @@ args=sys.argv[1:]
 with (fixture/'calls.jsonl').open('a') as log: log.write(json.dumps(args)+'\n')
 if args==['compose','--env-file','.env','config','--format','json']:
     print(json.dumps({'services':{'postgres':{'image':'registry.example.com/project/claimed-pg17@sha256:'+'a'*64}}}))
-elif args[:4]==['image','inspect','--format','{{.Id}}']:
-    print('not-an-immutable-id' if fixture.name=='image-invalid-image-id' else 'sha256:'+'f'*64)
+elif args==['image','inspect','registry.example.com/project/claimed-pg17@sha256:'+'a'*64]:
+    image_id='not-an-immutable-id' if fixture.name=='image-invalid-image-id' else 'sha256:'+'f'*64
+    print(json.dumps([{'Id':image_id,'Architecture':'arm64','Os':'linux'}]))
 elif args[0]=='run':
     assert '--rm' in args and '--read-only' in args and '--pull=never' in args
     assert args[args.index('--network')+1]=='none' and args[args.index('--user')+1]=='999:999'
     assert '--mount' not in args and '--volume' not in args
-    assert args[args.index('--entrypoint')+1]=='/bin/sh' and args[-2]=='-ec'
-    script=args[-1].replace('/usr/',str(fixture/'image/usr')+'/').replace('/opt/',str(fixture/'image/opt')+'/')
-    raise SystemExit(subprocess.call(['/bin/sh','-ec',script]))
+    shell=args.index('--entrypoint')+1
+    assert args[shell:shell+3]==['/bin/sh','sha256:'+'f'*64,'-ec']
+    script=args[shell+3].replace('/usr/',str(fixture/'image/usr')+'/').replace('/opt/',str(fixture/'image/opt')+'/')
+    raise SystemExit(subprocess.call(['/bin/sh','-ec',script,*args[shell+4:]]))
 else:
     raise SystemExit('No service lifecycle operation is permitted by this image contract fixture')
 ''')
         docker.chmod(0o700)
         task_env = dict(MAJOR_IMAGE_FIXTURE=str(fixture), PATH=str(binary) + ":" + os.environ["PATH"])
         play = [dict(name="Validate the real image contract task before lifecycle writes", hosts="fixture", gather_facts=False,
-                     any_errors_fatal=True, environment=task_env, vars=dict(deployment_root=str(fixture)), tasks=copy.deepcopy(tasks)),
+                     any_errors_fatal=True, environment=task_env,
+                     vars=dict(deployment_root=str(fixture), project_root=str(ROOT), postgres_image_mode='prebuilt',
+                               postgres_ha_image=ref, expected_architecture='aarch64'),
+                     tasks=[{'ansible.builtin.include_role':dict(name='cluster', tasks_from='prepare-image')}]),
                 dict(name="Model permitted later service startup", hosts="fixture", gather_facts=False, any_errors_fatal=True,
                      tasks=[{"name": "Write an isolated startup canary", "ansible.builtin.copy": {
                          "content": "start permitted\n", "dest": str(fixture / "startup-canary"), "mode": "0600"}}])]

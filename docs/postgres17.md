@@ -8,7 +8,7 @@
 安装向导仍选择源码构建或符合本项目契约的预构建镜像，不接受任意大版本切换。
 
 本分支尚未发布新的 PG17 应用及工具镜像。首次配置时 `PostgreSQL image` 留空，
-由节点构建 PG＋Patroni 镜像。发布自己的预构建镜像后再填写该镜像的完整 digest。
+由节点先校验本地 PG＋Patroni 镜像，按需构建。发布自己的预构建镜像后再填写该镜像的完整 digest。
 普通官方 `postgres:17` 镜像只有数据库，不包含本项目的 Patroni、文件凭据入口和辅助脚本。
 
 ## 更新控制端工具
@@ -27,11 +27,13 @@ bash ops.sh tools
 
 ## 已有 PG17 集群
 
-先核对最近的完整备份与恢复演练、复制状态和仲裁。17.11 → 17.12 不需要导出重建数据库。若使用预构建镜像，应先构建并发布本项目的 17.12 应用和工具镜像，更新私有配置的摘要。拉取代码不会自动替换用户固定的镜像。若用源码构建，可临时覆盖旧工具标签。
+先核对最近的完整备份与恢复演练、复制状态和仲裁。17.11 → 17.12 不需要导出重建数据库。若使用预构建镜像，应先构建并发布本项目的 17.12 应用和工具镜像，更新私有配置的摘要。拉取代码不会自动替换用户固定的镜像。
+
+源码模式下，若控制端仍保存旧的工具标签，用下面的 `export` 临时覆盖。已使用 17.12 工具或固定摘要时跳过该行。
+常规命令会复用已缓存的控制端工具。仅在确实需要重建或重新拉取工具时执行 `bash ops.sh tools`。
 
 ```bash
 export HA_TOOLS_IMAGE=one-postgres-ha-tools:pg17.12
-bash ops.sh tools
 bash ops.sh status
 bash ops.sh verify
 bash install.sh --plan
@@ -39,6 +41,9 @@ bash install.sh --plan
 bash install.sh
 bash ops.sh verify
 ```
+
+执行安装时，每台节点先[校验本地 PG 镜像](images.md#本地镜像复用)。缓存命中会输出
+`Verified local PostgreSQL image` 和镜像 ID，随后跳过该节点的构建或拉取步骤。
 
 维护时逐节点更新，主库切换可能中断已有连接。升级后在所有实例确认 `SHOW server_version;`，并按 [17.12 迁移说明](https://www.postgresql.org/docs/17/release-17-12.html) 排查可能受影响的索引，按需安排 `REINDEX`。使用 PostgreSQL 物理增量备份时，在升级后重新做一次完整备份作为新基线。部署器不会自动重建索引或替换备份。
 

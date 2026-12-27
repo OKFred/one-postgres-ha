@@ -68,7 +68,7 @@ HA_DOWNLOAD_SOURCE=tuna bash ops.sh configure
 | SSD 路径 | 输入所有节点共用的已有挂载点；数据目录生成在该挂载点的 `one-postgres-ha` 下 |
 | VIP 预留 | 确认已预留并无冲突后输入 `RESERVED` |
 | 客户端网段 | 默认使用检测出的节点子网，可改为允许访问数据库入口的 CIDR |
-| PostgreSQL 镜像 | 留空在节点构建；预构建镜像须填写完整 `@sha256:` 摘要 |
+| PostgreSQL 镜像 | 留空先校验节点本地镜像，缺失或不匹配时构建。预构建镜像须填写完整 `@sha256:` 摘要 |
 | 控制端工具镜像 | 使用默认值，或填写预构建工具镜像的完整摘要 |
 | etcd 和 HAProxy 来源 | 选择预构建 PG 后可直接填写仓库前缀（如 `registry.example.com/team`）、输入 `auto` 自动检测，或输入 `upstream`／留空选用 Quay 和 Docker Hub |
 | 保存 | 检查配置摘要后输入 `SAVE` |

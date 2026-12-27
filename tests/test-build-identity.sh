@@ -26,6 +26,10 @@ docker image inspect --format '{{json .Config.Volumes}}' "$IMAGE" | python3 -c '
 PG_VERSION=$(sed -n 's/^POSTGRES_VERSION=//p' "$ROOT/versions.lock")
 [[ $(docker run --rm --network none --entrypoint postgres "$IMAGE" --version) == "postgres (PostgreSQL) $PG_VERSION "* ]]
 FIRST_IMAGE=$(docker image inspect --format '{{.Id}}' "$IMAGE")
+# Exercise the same isolated offline check used by deployment against a real native image.
+source "$ROOT/config/versions.env"
+python3 "$ROOT/ansible/roles/cluster/files/probe-postgres-image.py" \
+  "$IMAGE" source "$(uname -m)" "$POSTGRES_VERSION" "$PATRONI_VERSION"
 mkdir "$WORK/config"
 chmod 755 "$WORK/config"
 printf 'first\n' >"$WORK/config/marker"

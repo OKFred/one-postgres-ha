@@ -29,6 +29,7 @@ COPY --from=dependencies /opt/patroni /opt/patroni
 COPY --chmod=0555 entrypoint.sh /usr/local/bin/patroni-entrypoint
 COPY --chmod=0555 healthcheck.sh /usr/local/bin/patroni-healthcheck
 COPY --chmod=0555 pg-admin.sh /usr/local/bin/pg-admin
+COPY --chmod=0444 Dockerfile build-requirements.lock requirements.lock /usr/local/share/one-postgres-ha/
 ENV PATH="/opt/patroni/bin:${PATH}" \
     PGDATA=/var/lib/postgresql/data \
     PATRONI_CONFIG_FILE=/etc/one-postgres-ha/patroni.yml \

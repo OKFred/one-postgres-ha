@@ -157,7 +157,7 @@ prompt 'Type RESERVED after checking the VIP reservation'
 network=$(python3 "$HELPER" field "$STAGE" network)
 prompt 'Client IPv4 CIDR' "$network"
 cidr=$ANSWER
-prompt 'PostgreSQL image (empty builds from pinned source; otherwise registry@sha256:digest)'
+prompt 'PostgreSQL image (empty checks local image then builds if needed; otherwise registry@sha256:digest)'
 postgres=$ANSWER
 prompt 'Tools image (project local tag or registry@sha256:digest)' "${HA_CONFIGURE_TOOLS_IMAGE:-one-postgres-ha-tools:pg17.12}"
 tools=$ANSWER
@@ -197,7 +197,7 @@ for index in "${!nodes[@]}"; do
   printf '  %02d  %s  %s\n' "$((index + 1))" "${nodes[$index]}" "$role" >&2
 done
 printf '  Etcd voters: %s; quorum: %s; tolerated failures: %s\n  Architecture: %s\n  VIP: %s\n  SSD: %s\n  SSH user: %s\n  Clients: %s\n  PostgreSQL image: %s\n  Tools image: %s\n  Backups: disabled\n' \
-  "$voters" "$quorum" "$tolerance" "$architecture" "$vip" "$mount" "$user" "$cidr" "${postgres:-build from pinned source}" "$tools" >&2
+  "$voters" "$quorum" "$tolerance" "$architecture" "$vip" "$mount" "$user" "$cidr" "${postgres:-verify local image or build from pinned source}" "$tools" >&2
 printf '  etcd / HAProxy: %s\n' "${core_image_namespace:-Quay / Docker Hub}" >&2
 prompt 'Type SAVE to write new private configuration'
 [[ "$ANSWER" == SAVE ]] || die 'Configuration cancelled; nothing was saved'

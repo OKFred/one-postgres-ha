@@ -1,6 +1,6 @@
 - name: Start this initial PostgreSQL member
   ansible.builtin.command:
-    argv: [docker, compose, --env-file, .env, up, -d, --no-build, postgres]
+    argv: [docker, compose, --env-file, .env, up, -d, --no-build, --pull, never, postgres]
     chdir: "{{ deployment_root }}"
   when: hostvars[groups.core_nodes[0]].pg_ha_new_cluster
   changed_when: true
