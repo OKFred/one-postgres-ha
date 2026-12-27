@@ -137,7 +137,7 @@
   tasks:
     - name: Start this controlled existing-data recovery member
       ansible.builtin.command:
-        argv: [docker, compose, --env-file, .env, up, -d, --no-build, postgres]
+        argv: [docker, compose, --env-file, .env, up, -d, --no-build, --pull, never, postgres]
         chdir: "{{ deployment_root }}"
       changed_when: true
       when: hostvars[groups.core_nodes[0]].pg_ha_retained_restore_required

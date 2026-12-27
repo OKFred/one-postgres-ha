@@ -13,16 +13,9 @@ set -Eeuo pipefail
 for argument in "$@"; do printf '%s\t' "${argument//$'\n'/\\n}" >>"$IMAGE_FIXTURE_LOG"; done
 printf '\n' >>"$IMAGE_FIXTURE_LOG"
 if [[ "$1 ${2:-}" == 'image inspect' ]]; then
-  if [[ ${3:-} == --format ]]; then
-    [[ $4 == '{{.Id}}' && $5 == "$IMAGE_FIXTURE_CONFIG_IMAGE" ]]
-    printf 'sha256:%064d\n' 2
-  else
-    [[ ${IMAGE_FIXTURE_CACHED:-false} == true ]]
-  fi
+  [[ ${IMAGE_FIXTURE_CACHED:-false} == true ]]
 elif [[ "$1 ${2:-} ${3:-} ${4:-} ${5:-} ${6:-}" == 'compose --env-file .env config --format json' ]]; then
   printf '{"services":{"postgres":{"image":"%s"}}}\n' "$IMAGE_FIXTURE_CONFIG_IMAGE"
-elif [[ $1 == run && ${3:-} == --init && ${4:-} == --pull=never ]]; then
-  printf 'PostgreSQL 17 project image verified.\n'
 fi
 MOCK
 chmod +x "$WORK/bin/docker"
@@ -56,50 +49,64 @@ grep -q '^build' "$IMAGE_FIXTURE_LOG"
 ! grep -q '^pull' "$IMAGE_FIXTURE_LOG"
 echo 'PASS: controller pulls immutable remote images, keeps cached digests and retains source builds'
 
-python3 - "$ROOT" "$WORK" "$WORK/bin/docker" <<'PY'
-import json, pathlib, sys, yaml
+python3 - "$ROOT" "$WORK" <<'PY'
+import json, os, pathlib, shutil, sys, yaml
 from jinja2 import Environment, StrictUndefined
-root, work, fake = map(pathlib.Path, sys.argv[1:])
+root, work = map(pathlib.Path, sys.argv[1:])
 roles = work/'roles'
 roles.mkdir()
-import shutil
 shutil.copytree(root/'ansible/roles/cluster', roles/'cluster')
-prepare = roles/'cluster/tasks/prepare-image.yml'
-tasks = yaml.safe_load(prepare.read_text())
-for task in tasks:
-    if 'ansible.builtin.command' in task:
-        arguments = task['ansible.builtin.command']['argv']
-        arguments[arguments.index('docker')] = str(fake)
-prepare.write_text(yaml.safe_dump(tasks))
-source = work/'source/images/postgres'
-source.mkdir(parents=True)
-(source/'Dockerfile').write_text('FROM scratch\n')
+shutil.copytree(root/'images/postgres', work/'source/images/postgres')
+(work/'source/config').mkdir()
+shutil.copyfile(root/'config/versions.env', work/'source/config/versions.env')
+# Keep the Ansible tasks intact. Only replace the node-side probe in the fixture.
+probe = roles/'cluster/files/probe-postgres-image.py'
+probe.parent.mkdir(exist_ok=True)
+probe.write_text(r'''import json, os, pathlib, sys
+log = pathlib.Path(os.environ['IMAGE_FIXTURE_LOG'])
+attempt = sum(line.startswith('probe\t') for line in log.read_text().splitlines())
+with log.open('a') as stream:
+    print('probe', *sys.argv[1:], sep='\t', file=stream)
+raise SystemExit(json.loads(os.environ['IMAGE_FIXTURE_PROBES'])[attempt])
+''')
 (work/'inventory.yml').write_text(yaml.safe_dump({'all':{'hosts':{'fixture':{
     'ansible_connection':'local',
     'ansible_python_interpreter':'{{ ansible_playbook_python }}'}}}}))
 valid = 'registry.example.com/ha/postgres@sha256:'+'a'*64
 namespaces = {'prebuilt_mirror': 'registry.example.com:5443/team/pg',
               'bad_mirror': 'registry.example.com/team\nETCD_IMAGE=other'}
-cases = [('source_default','source','',True,'build'),
-         ('source_ustc','source','',True,'build'),
-         ('source_tuna','source','',True,'build'),
-         ('bad_download_source','source','',False,None),
-         ('source_tag','source','custom-ha:v1',True,'build'),
-         ('prebuilt','prebuilt',valid,True,'pull'),
-         ('prebuilt_mirror','prebuilt',valid,True,'pull'),
-         ('bad_mirror','prebuilt',valid,False,None),
-         ('prebuilt_port','prebuilt','localhost:5000/ha/postgres:v1@sha256:'+'b'*64,True,'pull'),
-         ('prebuilt_tag','prebuilt','registry.example.com/ha/postgres:latest',False,None),
-         ('prebuilt_missing','prebuilt','',False,None),
-         ('prebuilt_credentials','prebuilt','user:password@'+valid,False,None),
-         ('prebuilt_newline','prebuilt',valid+'\nENV=unsafe',False,None),
-         ('prebuilt_local','prebuilt','ha/postgres@sha256:'+'a'*64,False,None),
-         ('source_digest','source',valid,False,None),
-         ('unknown_mode','guess','',False,None)]
-for name, mode, image, accepted, action in cases:
+# Probe results in order: 0 valid, 10 absent, 11 mismatched, 1 fatal.
+# An empty sequence means input validation must fail before invoking Docker.
+cases = [('source_default','source','',[10,0],'build'),
+         ('source_ustc','source','',[10,0],'build'),
+         ('source_tuna','source','',[10,0],'build'),
+         ('bad_download_source','source','',[],None),
+         ('source_tag','source','custom-ha:v1',[10,0],'build'),
+         ('source_cached','source','',[0],None),
+         ('source_tag_cached','source','custom-ha:v1',[0],None),
+         ('source_stale','source','',[11,0],'build'),
+         ('source_invalid_rebuild','source','',[11,11],'build'),
+         ('source_daemon_failure','source','',[1],None),
+         ('prebuilt','prebuilt',valid,[10,0],'pull'),
+         ('prebuilt_cached','prebuilt',valid,[0],None),
+         ('prebuilt_mismatch','prebuilt',valid,[11],None),
+         ('prebuilt_invalid_pull','prebuilt',valid,[10,11],'pull'),
+         ('prebuilt_daemon_failure','prebuilt',valid,[1],None),
+         ('prebuilt_mirror','prebuilt',valid,[10,0],'pull'),
+         ('bad_mirror','prebuilt',valid,[],None),
+         ('prebuilt_port','prebuilt','localhost:5000/ha/postgres:v1@sha256:'+'b'*64,[10,0],'pull'),
+         ('prebuilt_tag','prebuilt','registry.example.com/ha/postgres:latest',[],None),
+         ('prebuilt_missing','prebuilt','',[],None),
+         ('prebuilt_credentials','prebuilt','user:password@'+valid,[],None),
+         ('prebuilt_newline','prebuilt',valid+'\nENV=unsafe',[],None),
+         ('prebuilt_local','prebuilt','ha/postgres@sha256:'+'a'*64,[],None),
+         ('source_digest','source',valid,[],None),
+         ('unknown_mode','guess','',[],None)]
+for name, mode, image, probes, action in cases:
     directory = work/name
     directory.mkdir()
     play = [dict(name='Exercise production image preparation',hosts='fixture',gather_facts=False,
+        environment=dict(PATH=os.environ['PATH']),
         vars=dict(project_root=str(work/'source'),deployment_root=str(directory),
             postgres_image_mode=mode,postgres_ha_image=image,
             **({'core_image_namespace': namespaces[name]} if name in namespaces else {}),
@@ -112,8 +119,8 @@ for name, mode, image, accepted, action in cases:
 defaults = yaml.safe_load((root/'ansible/roles/cluster/defaults/main.yml').read_text())
 template = Environment(undefined=StrictUndefined).from_string(
     (root/'ansible/roles/cluster/templates/node.env.j2').read_text())
-for name, mode, image, accepted, action in cases:
-    if not accepted:
+for name, mode, image, probes, action in cases:
+    if not probes:
         continue
     variables = dict(defaults,postgres_image_mode=mode,postgres_ha_image=image,download_source='ustc',
         project_root=str(root),inventory_hostname='fixture',groups={'core_nodes':['fixture']},
@@ -144,27 +151,29 @@ export ANSIBLE_CONFIG="$ROOT/ansible/ansible.cfg" ANSIBLE_ROLES_PATH="$WORK/role
 python3 - "$WORK" <<'PY'
 import json, os, pathlib, subprocess, sys
 work = pathlib.Path(sys.argv[1])
-for name, mode, image, accepted, action in json.loads((work/'cases.json').read_text()):
+pins = dict(line.split('=',1) for line in (work/'source/config/versions.env').read_text().splitlines()
+            if line and not line.startswith('#'))
+for name, mode, image, probes, action in json.loads((work/'cases.json').read_text()):
     log = work/'docker.log'
     log.write_text('')
     environment = os.environ.copy()
-    environment['IMAGE_FIXTURE_CONFIG_IMAGE'] = image or 'one-postgres-ha:pg17.12-patroni4.1.5'
+    reference = image or pins['POSTGRES_HA_IMAGE']
+    environment['IMAGE_FIXTURE_CONFIG_IMAGE'] = reference
+    environment['IMAGE_FIXTURE_PROBES'] = json.dumps(probes)
     result = subprocess.run(['ansible-playbook','-i',str(work/'inventory.yml'),str(work/(name+'.yml'))],
         stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,env=environment)
+    accepted = bool(probes) and probes[-1] == 0
     if (result.returncode==0) != accepted:
         print(result.stdout, file=sys.stderr)
         raise SystemExit('Unexpected image gate outcome: '+name)
-    commands = log.read_text().splitlines()
-    if accepted:
-        assert len(commands)==4, (name,commands)
-        assert commands[0].split('\t')[:6]==['compose','--env-file','.env',action,'postgres',''], commands
-        assert commands[1].split('\t')==['compose','--env-file','.env','config','--format','json',''], commands
-        assert commands[2].split('\t')==['image','inspect','--format','{{.Id}}',environment['IMAGE_FIXTURE_CONFIG_IMAGE'],''], commands
-        probe = commands[3].split('\t')
-        assert probe[:6]==['run','--rm','--init','--pull=never','--network','none'], probe
-        assert '--read-only' in probe and probe[probe.index('--entrypoint')+1]=='/bin/sh', probe
-        assert probe[probe.index('/bin/sh')+1]=='sha256:'+f'{2:064d}', probe
-        assert not any(argument in ('stop','start','up','restart') for command in commands for argument in command.split('\t')), commands
+    commands = [line.split('\t') for line in log.read_text().splitlines()]
+    if probes:
+        compose = ['compose','--env-file','.env']
+        probe = ['probe',reference,mode,'aarch64',pins['POSTGRES_VERSION'],pins['PATRONI_VERSION']]
+        expected = [compose+['config','--format','json',''],probe]
+        if action:
+            expected.extend([compose+[action,'postgres',''],probe])
+        assert commands == expected, (name,commands,expected)
         assert (work/name/'images/postgres/Dockerfile').exists()==(mode=='source'), name
     else:
         assert not commands and not (work/name/'images').exists(), name

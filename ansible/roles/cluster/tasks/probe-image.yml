@@ -1,0 +1,21 @@
+- name: Verify the local PostgreSQL image by immutable ID without network or database mounts
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -I
+      - -B
+      - '-'
+      - "{{ (pg_ha_image_contract_model.stdout | from_json).services.postgres.image }}"
+      - "{{ postgres_image_mode }}"
+      - "{{ expected_architecture }}"
+      - "{{ lookup('ansible.builtin.ini', 'POSTGRES_VERSION', type='properties', file=project_root + '/config/versions.env') }}"
+      - "{{ lookup('ansible.builtin.ini', 'PATRONI_VERSION', type='properties', file=project_root + '/config/versions.env') }}"
+    stdin: "{{ lookup('ansible.builtin.file', role_path + '/files/probe-postgres-image.py') }}"
+    chdir: "{{ deployment_root }}"
+    expand_argument_vars: false
+  register: pg_ha_image_check
+  changed_when: false
+  failed_when: >-
+    pg_ha_image_check.rc != 0 and
+    (not pg_ha_allow_image_miss or
+     (pg_ha_image_check.rc != 10 and not (postgres_image_mode == 'source' and pg_ha_image_check.rc == 11)))

@@ -12,7 +12,7 @@
 
 - name: Reconcile the old primary only after demotion
   ansible.builtin.command:
-    argv: [docker, compose, --env-file, .env, up, -d, --no-build, --force-recreate, postgres]
+    argv: [docker, compose, --env-file, .env, up, -d, --no-build, --pull, never, --force-recreate, postgres]
     chdir: "{{ deployment_root }}"
   delegate_to: "{{ pg_ha_previous_leader_host }}"
   changed_when: true
