@@ -146,6 +146,16 @@ assert any(task.get('ansible.builtin.include_role',{}).get('tasks_from')=='prepa
 join = yaml.safe_load((root/'ansible/roles/cluster/tasks/join-replica.yml').read_text())
 assert any(task.get('ansible.builtin.include_tasks')=='prepare-image.yml'
            for task in join[0]['block'])
+# Compose must not pull a mutable tag after the probe, including at switchover.
+paths = [root/'ansible/deploy.yml'] + list((root/'ansible/roles/cluster/tasks').glob('*.yml'))
+starts = set()
+for path in paths:
+    for line in path.read_text().splitlines():
+        if 'argv: [docker, compose,' in line and ', up,' in line and line.endswith(', postgres]'):
+            argv = yaml.safe_load(line)['argv']
+            assert '--no-build' in argv and argv[argv.index('--pull')+1]=='never', path
+            starts.add(path.stem)
+assert {'deploy','join-replica','start-postgres','update-replica','update-primary-after-switch'} <= starts
 PY
 export ANSIBLE_CONFIG="$ROOT/ansible/ansible.cfg" ANSIBLE_ROLES_PATH="$WORK/roles"
 python3 - "$WORK" <<'PY'
