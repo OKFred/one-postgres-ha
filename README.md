@@ -247,6 +247,16 @@ bash menu.sh
 菜单可从其他工作目录启动，默认使用本项目 `.local/`；显式设置 `HA_INVENTORY` 时沿用既有行为。
 Windows 请在 WSL 中运行。
 
+菜单 `10` 提供[飞书告警与本地日志](docs/alerts.md)。在 Linux 控制端用 `root` 执行以下命令即可先看一轮采样，不发消息、不改数据库。定时器和飞书默认关闭。
+
+```bash
+bash ops.sh alerts init
+bash ops.sh alerts check
+bash ops.sh alerts preview
+```
+
+需要按业务库告警时，在 `.local/alerts/config.json` 登记库名、容量和连接预算。需要飞书时运行 `bash ops.sh alerts configure`，通过隐藏输入填写群机器人信息。先验证通知，再启用定时器。卸载集群或移走控制端目录前先运行 `bash ops.sh alerts timer disable`。
+
 节点菜单支持新增、退役普通 PG 副本和受控切主。etcd 核心成员变更使用独立维护流程。
 命令行入口仍可用于自动化：
 

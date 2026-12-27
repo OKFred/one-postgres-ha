@@ -20,6 +20,11 @@ if grep -F 'site.example.invalid' "$work/result"; then
   echo 'A private source rule leaked into the report' >&2; exit 1
 fi
 rm -- "$work/project/exposed.txt"
+printf '%s%s\n' 'https://open.feishu.cn' '/open-apis/bot/v2/hook/fixture-opaque-token' >"$work/project/exposed.txt"
+if bash "$work/project/tests/scan-secrets.sh" >"$work/result" 2>&1 || grep -q 'fixture-opaque-token' "$work/result"; then
+  echo 'Webhook scanner failed or printed the token' >&2; exit 1
+fi
+rm -- "$work/project/exposed.txt"
 printf '%s%s\n' 'ghp_' 'abcdefghijklmnopqrstuvwxyz0123456789ab' >"$work/project/exposed.txt"
 if bash "$work/project/tests/scan-secrets.sh" >"$work/result" 2>&1; then
   echo 'A source credential pattern was accepted' >&2; exit 1

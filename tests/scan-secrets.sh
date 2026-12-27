@@ -7,6 +7,7 @@ trap 'rm -rf -- "$work"' EXIT
 # Include untracked source, but never private runtime inputs.
 find . -path './.git' -prune -o -path './.local' -prune -o -path './.cache' -prune -o -type f -print0 >"$work/files"
 pattern='-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|(^|[^A-Za-z0-9])(AKIA|ASIA)[A-Z0-9]{16}|LTAI[A-Za-z0-9]{16,32}|gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{60,255}'
+pattern+='|open[.]feishu[.]cn/open-apis/bot/v2/hook/[A-Za-z0-9_-]{8,}'
 while IFS= read -r -d '' file; do
   if grep -IlE -- "$pattern" "$file"; then
     echo 'A credential pattern was found in deliverable files; values withheld' >&2
